@@ -111,7 +111,14 @@ def fetch(
             except FETCH_ERRORS as exc:
                 gl_failed = True
                 gl_parts[key] = last
-                synced = previously_synced(prev, "gitlab", label) or (len(targets) == 1 and bool(last))
+                # Stale means counts were kept: under this account's own key, or from an older total.
+                own = prev is not None and kept is not None and kept in prev.gitlab_by_source
+                lent = (
+                    prev is not None
+                    and not prev.gitlab_by_source
+                    and previously_synced(prev, "gitlab", label)
+                )
+                synced = own or lent
                 reports.append(_failed("gitlab", label, exc, has_history=synced))
 
     github = with_fallback(gh, previous_counts(prev, "github"), complete=gh_ok)

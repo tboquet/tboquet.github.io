@@ -24,7 +24,6 @@
   // Each source keeps its last good answer, so one failed refresh never blanks the other's counts.
   let lastSnapshot = null;
   let lastLive = null;
-  let liveAt = 0;
 
   // Safari 13 has no replaceChildren.
   function setChildren(el, frag) {
@@ -218,10 +217,9 @@
       getJSON(LIVE_GITHUB_URL, LIVE_TIMEOUT_MS),
     ]);
     if (snap.status === "fulfilled") lastSnapshot = snap.value;
-    if (live.status === "fulfilled") { lastLive = live.value; liveAt = Date.now(); }
-    // An old live answer must not hold up counts that a newer sync of GitHub corrected downward.
-    const synced = lastSnapshot && Date.parse(lastSnapshot.generated_at) > liveAt &&
-      (lastSnapshot.sources || []).some((s) => s.name === "github" && s.status === "ok");
+    if (live.status === "fulfilled") lastLive = live.value;
+    // Without a fresh live answer, the last sync of GitHub wins, so a downward correction shows.
+    const synced = lastSnapshot && (lastSnapshot.sources || []).some((s) => s.name === "github" && s.status === "ok");
     if (live.status !== "fulfilled" && synced) lastLive = null;
     if (!lastSnapshot && !lastLive) {
       if (!current) readout.textContent = "Activity is unavailable right now.";

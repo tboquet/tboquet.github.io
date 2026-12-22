@@ -293,3 +293,43 @@ def test_an_unchanged_run_keeps_the_previous_update_time(
     assert runner.invoke(cli.app, [*base, "--out", str(second), "--previous", str(first)]).exit_code == 0
     kept = json.loads(second.read_text())["generated_at"].replace("Z", "+00:00")
     assert dt.datetime.fromisoformat(kept) == old
+
+
+def test_a_failed_account_without_its_own_history_is_not_called_stale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        cli, "_make_client", lambda: httpx.Client(transport=httpx.MockTransport(_two_gitlabs))
+    )
+    for name, value in (
+        ("GITHUB_TOKEN", "t"),
+        ("GITLAB_TOKEN", "a"),
+        ("WORK_TOKEN", "b"),
+        ("MOSAIC_HISTORY_SALT", "s"),
+    ):
+        monkeypatch.setenv(name, value)
+    prev = tmp_path / "prev.json"
+    gitlab_com = history_key(cli._parse_gitlab("https://gitlab.com|tom.boquet|X"), "s")
+    assert gitlab_com is not None
+    prev.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-12-21T00:00:00Z",
+                "start": "2025-12-22",
+                "end": "2026-12-21",
+                "sources": SYNCED,  # the label "self-hosted GitLab 2" once belonged to another account
+                "days": [{"date": "2026-12-19", "github": 0, "gitlab": 5}],
+                "gitlab_by_source": {gitlab_com: {"2026-12-19": 5}},
+            }
+        )
+    )
+    out = tmp_path / "c.json"
+    args = ["fetch", "--out", str(out), "--today", "2026-12-22", "--previous", str(prev)]
+    args += [
+        "--gitlab",
+        "https://gitlab.com|tom.boquet|GITLAB_TOKEN",
+        "--gitlab",
+        "https://git.example.com|tom|WORK_TOKEN",
+    ]
+    assert runner.invoke(cli.app, args).exit_code == 0
+    assert json.loads(out.read_text())["sources"][2]["status"] == "unavailable"
