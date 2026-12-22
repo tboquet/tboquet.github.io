@@ -1,0 +1,53 @@
+# tboquet.github.io
+
+The personal page of [tboquet](https://github.com/tboquet), served by GitHub Pages at
+<https://tboquet.github.io/>. Plain HTML, CSS and one script; no framework or build step.
+
+## The contribution mosaic
+
+The activity section shows one mosaic for GitHub and GitLab together. Each square is a day: its
+strength is the day's total, and its hue shows the mix, blue for GitHub and orange for GitLab.
+
+Freshness comes from two places:
+
+- **Synced snapshot.** `.github/workflows/pages.yml` runs every 10 minutes. It runs the `mosaic`
+  CLI (`tools/mosaic`), which writes `data/contributions.json`, and redeploys only when the counts
+  changed. The file holds per-day counts only, so no private repository or project name leaves the
+  workflow.
+- **Live GitHub.** In the browser, `assets/mosaic.js` also asks a public GitHub contributions API
+  for today's counts. It reloads both on page load and every 10 minutes while the tab is visible.
+
+The same run also draws `mosaic.svg` and `mosaic-dark.svg` at the site root. The GitHub profile
+README in [tboquet/tboquet](https://github.com/tboquet/tboquet) embeds them, so the profile shows the
+same mosaic.
+
+### Sources and secrets
+
+| What | Where to set it | Needed |
+|---|---|---|
+| GitHub public contributions | nothing, the workflow token reads them | yes, works out of the box |
+| GitHub private contributions | secret `CONTRIBUTIONS_GITHUB_TOKEN`: a fine-grained token with no repository access; the profile must show private contributions | optional |
+| gitlab.com (`tom.boquet`) | secret `GITLAB_TOKEN`: a personal access token with `read_api`. The profile is private, so without it GitLab shows zero | yes, for GitLab |
+| A self-hosted GitLab | variables `GITLAB_WORK_URL` and `GITLAB_WORK_USER`, secret `GITLAB_WORK_TOKEN` (`read_api`) | optional |
+
+When a source fails, the snapshot keeps that source's last known counts and marks it `stale`
+instead of dropping it to zero. The last snapshot lives on the `contributions-data` branch; its
+updates also keep GitHub from switching the schedule off after 60 quiet days.
+
+### One-time setup
+
+In **Settings → Pages**, set **Source** to **GitHub Actions**. Until then GitHub serves `master`
+as-is: the page works, with live GitHub counts and the seed snapshot.
+
+## Working on it
+
+```bash
+make serve      # preview at http://localhost:8000
+make check      # ruff, mypy and pytest for the fetcher; syntax check for the page script
+make snapshot   # rebuild data/contributions.json locally (GITHUB_TOKEN required, GITLAB_TOKEN optional)
+```
+
+The CLI is Typer: `uv run --project tools/mosaic mosaic --help`, and
+`mosaic --install-completion` for shell completion.
+
+Design notes and the research behind them are in [DESIGN.md](DESIGN.md).

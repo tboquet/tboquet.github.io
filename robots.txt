@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://tboquet.github.io/sitemap.xml

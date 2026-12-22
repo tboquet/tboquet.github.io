@@ -1,0 +1,116 @@
+# Builds and deploys the site. On a schedule it refreshes the joint GitHub + GitLab
+# contribution snapshot and redeploys only when the counts changed.
+name: Pages
+
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the snapshot to the contributions-data branch
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Read the last snapshot
+        run: |
+          if git fetch --depth=1 origin contributions-data 2>/dev/null; then
+            git show FETCH_HEAD:contributions.json > "$RUNNER_TEMP/previous.json"
+          else
+            cp data/contributions.json "$RUNNER_TEMP/previous.json"
+          fi
+
+      - name: Fetch contributions
+        working-directory: tools/mosaic
+        env:
+          # A personal token adds private contributions when the profile shows them; the default token sees public ones.
+          GITHUB_TOKEN: ${{ secrets.CONTRIBUTIONS_GITHUB_TOKEN || github.token }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITLAB_WORK_TOKEN: ${{ secrets.GITLAB_WORK_TOKEN }}
+          GITLAB_WORK_URL: ${{ vars.GITLAB_WORK_URL }}
+          GITLAB_WORK_USER: ${{ vars.GITLAB_WORK_USER }}
+        run: |
+          args=(
+            --out "$GITHUB_WORKSPACE/data/contributions.json"
+            --previous "$RUNNER_TEMP/previous.json"
+            --github-user tboquet
+            --gitlab "https://gitlab.com|tom.boquet|GITLAB_TOKEN"
+          )
+          if [ -n "$GITLAB_WORK_URL" ]; then
+            args+=(--gitlab "$GITLAB_WORK_URL|$GITLAB_WORK_USER|GITLAB_WORK_TOKEN")
+          fi
+          uv run --frozen mosaic fetch "${args[@]}"
+
+      - name: Decide whether to deploy
+        id: decide
+        working-directory: tools/mosaic
+        run: |
+          changed=$(uv run --frozen mosaic changed "$GITHUB_WORKSPACE/data/contributions.json" "$RUNNER_TEMP/previous.json")
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ] || [ "$changed" = "true" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Keeps the last snapshot for fallback, and its pushes count as repository activity,
+      # which stops GitHub from switching the schedule off after 60 quiet days.
+      - name: Save the snapshot
+        if: steps.decide.outputs.changed == 'true'
+        run: |
+          dir="$RUNNER_TEMP/data-branch"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin contributions-data >/dev/null; then
+            git fetch --depth=1 origin contributions-data
+            git worktree add -B contributions-data "$dir" FETCH_HEAD
+          else
+            git worktree add --orphan -b contributions-data "$dir"
+          fi
+          cp data/contributions.json "$dir/contributions.json"
+          git -C "$dir" add contributions.json
+          git -C "$dir" commit -q -m "Update contribution snapshot"
+          git -C "$dir" push origin contributions-data
+
+      - name: Assemble the site
+        if: steps.decide.outputs.deploy == 'true'
+        run: |
+          mkdir _site
+          cp -r index.html 404.html robots.txt sitemap.xml .nojekyll assets data _site/
+          # The GitHub profile README (tboquet/tboquet) embeds these two images.
+          (cd tools/mosaic && uv run --frozen mosaic svg "$GITHUB_WORKSPACE/data/contributions.json" --out-dir "$GITHUB_WORKSPACE/_site")
+
+      - uses: actions/configure-pages@v5
+        if: steps.decide.outputs.deploy == 'true'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.decide.outputs.deploy == 'true'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
