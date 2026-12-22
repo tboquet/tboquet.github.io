@@ -2,7 +2,7 @@
 
 import datetime as dt
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 
 from mosaic.models import Day, Snapshot, SourceName
 
@@ -28,7 +28,20 @@ def previous_counts(previous: Snapshot | None, source: SourceName) -> dict[dt.da
     return {d.date: getattr(d, source) for d in previous.days}
 
 
-def sum_counts(parts: Sequence[Counts]) -> dict[dt.date, int]:
+def previous_gitlab_part(previous: Snapshot | None, label: str, only_account: bool) -> dict[dt.date, int]:
+    """One GitLab account's last counts; an older snapshot's total stands in when there is one account."""
+    if previous is None:
+        return {}
+    if label in previous.gitlab_by_source:
+        return dict(previous.gitlab_by_source[label])
+    return previous_counts(previous, "gitlab") if only_account else {}
+
+
+def nonzero(counts: Counts) -> dict[dt.date, int]:
+    return {d: n for d, n in counts.items() if n}
+
+
+def sum_counts(parts: Iterable[Counts]) -> dict[dt.date, int]:
     total: Counter[dt.date] = Counter()
     for part in parts:
         total.update(part)

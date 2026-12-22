@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       deploy: ${{ steps.decide.outputs.deploy }}
+      changed: ${{ steps.decide.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
 
@@ -69,24 +70,13 @@ jobs:
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Keeps the last snapshot for fallback, and its pushes count as repository activity,
-      # which stops GitHub from switching the schedule off after 60 quiet days.
-      - name: Save the snapshot
+      - name: Keep the snapshot for the save job
         if: steps.decide.outputs.changed == 'true'
-        run: |
-          dir="$RUNNER_TEMP/data-branch"
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git ls-remote --exit-code --heads origin contributions-data >/dev/null; then
-            git fetch --depth=1 origin contributions-data
-            git worktree add -B contributions-data "$dir" FETCH_HEAD
-          else
-            git worktree add --orphan -b contributions-data "$dir"
-          fi
-          cp data/contributions.json "$dir/contributions.json"
-          git -C "$dir" add contributions.json
-          git -C "$dir" commit -q -m "Update contribution snapshot"
-          git -C "$dir" push origin contributions-data
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot
+          path: data/contributions.json
+          retention-days: 1
 
       - name: Assemble the site
         if: steps.decide.outputs.deploy == 'true'
@@ -114,3 +104,32 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Records the snapshot as the new baseline only once it is live, so a failed deploy is retried
+  # on the next run instead of being skipped as "unchanged". Its pushes also count as repository
+  # activity, which stops GitHub from switching the schedule off after 60 quiet days.
+  save:
+    needs: [build, deploy]
+    if: needs.build.outputs.changed == 'true' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: snapshot
+          path: ${{ runner.temp }}/snapshot
+      - name: Push to the contributions-data branch
+        run: |
+          dir="$RUNNER_TEMP/data-branch"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin contributions-data >/dev/null; then
+            git fetch --depth=1 origin contributions-data
+            git worktree add -B contributions-data "$dir" FETCH_HEAD
+          else
+            git worktree add --orphan -b contributions-data "$dir"
+          fi
+          cp "$RUNNER_TEMP/snapshot/contributions.json" "$dir/contributions.json"
+          git -C "$dir" add contributions.json
+          git -C "$dir" commit -q -m "Update contribution snapshot"
+          git -C "$dir" push origin contributions-data

@@ -98,3 +98,95 @@ def test_fetch_fails_when_nothing_answers_and_no_history(
 def test_bad_gitlab_spec_is_rejected(tmp_path: Path) -> None:
     res = runner.invoke(cli.app, ["fetch", "--out", str(tmp_path / "c.json"), "--gitlab", "gitlab.com"])
     assert res.exit_code != 0
+
+
+def _two_gitlabs(req: httpx.Request) -> httpx.Response:
+    if req.url.host == "api.github.com":
+        return _calendar(req)
+    if req.url.host == "git.example.com":
+        return httpx.Response(502, text="<html>bad gateway</html>")
+    if req.url.path == "/api/v4/user":
+        return httpx.Response(200, json={"username": "tom.boquet"})
+    if req.url.path == "/api/v4/merge_requests":
+        return httpx.Response(200, json=[], headers={"x-next-page": ""})
+    return httpx.Response(200, json=[{"created_at": "2026-12-19T10:00:00Z"}] * 6, headers={"x-next-page": ""})
+
+
+def test_failed_account_keeps_its_own_counts_and_stays_anonymous(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        cli, "_make_client", lambda: httpx.Client(transport=httpx.MockTransport(_two_gitlabs))
+    )
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GITLAB_TOKEN", "a")
+    monkeypatch.setenv("WORK_TOKEN", "b")
+    prev = tmp_path / "prev.json"
+    prev.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-12-21T00:00:00Z",
+                "start": "2025-12-22",
+                "end": "2026-12-21",
+                "sources": [],
+                "days": [{"date": "2026-12-19", "github": 0, "gitlab": 8}],
+                "gitlab_by_source": {
+                    "gitlab.com/tom.boquet": {"2026-12-19": 5},
+                    "self-hosted GitLab 2": {"2026-12-19": 3},
+                },
+            }
+        )
+    )
+    out = tmp_path / "c.json"
+    args = [
+        "fetch",
+        "--out",
+        str(out),
+        "--today",
+        "2026-12-22",
+        "--previous",
+        str(prev),
+        "--gitlab",
+        "https://gitlab.com|tom.boquet|GITLAB_TOKEN",
+        "--gitlab",
+        "https://git.example.com|tom|WORK_TOKEN",
+    ]
+    res = runner.invoke(cli.app, args)
+    assert res.exit_code == 0, res.output
+    text = out.read_text()
+    assert "example.com" not in text
+    snap = json.loads(text)
+    days = {d["date"]: d for d in snap["days"]}
+    assert days["2026-12-19"]["gitlab"] == 9  # 6 fresh + 3 kept for the failed account
+    assert [(s["account"], s["status"]) for s in snap["sources"][1:]] == [
+        ("gitlab.com/tom.boquet", "ok"),
+        ("self-hosted GitLab 2", "stale"),
+    ]
+
+
+def test_non_json_answer_falls_back_instead_of_aborting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def html(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "api.github.com":
+            return _calendar(req)
+        return httpx.Response(200, text="<html>sign in</html>")
+
+    monkeypatch.setattr(cli, "_make_client", lambda: httpx.Client(transport=httpx.MockTransport(html)))
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GITLAB_TOKEN", "a")
+    out = tmp_path / "c.json"
+    res = runner.invoke(
+        cli.app,
+        [
+            "fetch",
+            "--out",
+            str(out),
+            "--today",
+            "2026-12-22",
+            "--gitlab",
+            "https://gitlab.com|tom.boquet|GITLAB_TOKEN",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    assert [s["status"] for s in json.loads(out.read_text())["sources"]] == ["ok", "unavailable"]

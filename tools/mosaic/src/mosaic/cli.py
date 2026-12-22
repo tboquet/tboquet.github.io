@@ -4,9 +4,11 @@ Shell completion: `mosaic --install-completion`.
 """
 
 import datetime as dt
+import json
 import os
 from pathlib import Path
 from typing import Annotated, Final
+from urllib.parse import urlparse
 
 import httpx
 import pydantic
@@ -16,7 +18,9 @@ from rich.table import Table
 
 from mosaic.calendar import (
     merge,
+    nonzero,
     previous_counts,
+    previous_gitlab_part,
     same_days,
     sum_counts,
     window,
@@ -35,7 +39,7 @@ app = typer.Typer(no_args_is_help=True, help="Joint GitHub + GitLab contribution
 console = Console(stderr=True)
 
 HTTP_TIMEOUT_S: Final[float] = 20.0
-FETCH_ERRORS: Final = (httpx.HTTPError, SourceUnavailable, pydantic.ValidationError)
+FETCH_ERRORS: Final = (httpx.HTTPError, SourceUnavailable, pydantic.ValidationError, json.JSONDecodeError)
 
 
 def _make_client() -> httpx.Client:
@@ -49,6 +53,21 @@ def _parse_gitlab(spec: str) -> GitLabTarget:
             "expected URL|USERNAME|TOKEN_ENV, e.g. https://gitlab.com|tom.boquet|GITLAB_TOKEN"
         )
     return GitLabTarget(base_url=parts[0], username=parts[1], token_env=parts[2])
+
+
+def _public_label(target: GitLabTarget, index: int) -> str:
+    """Public name for an account: gitlab.com is named, a self-hosted instance stays anonymous."""
+    if urlparse(target.base_url).hostname == "gitlab.com":
+        return f"gitlab.com/{target.username}"
+    return f"self-hosted GitLab {index}"
+
+
+def _failed(name: str, label: str, exc: Exception, has_history: bool) -> SourceReport:
+    # Error text can name hosts or URLs, so it goes to the workflow log, not into the public snapshot.
+    console.print(f"[yellow]{label}: {exc}[/yellow]")
+    if has_history:
+        return SourceReport(name=name, account=label, status="stale", detail="fetch failed; last counts kept")
+    return SourceReport(name=name, account=label, status="unavailable", detail="fetch failed")
 
 
 def _load(path: Path | None) -> Snapshot | None:
@@ -98,41 +117,36 @@ def fetch(
             gh_ok = True
             reports.append(SourceReport(name="github", account=github_user, status="ok", detail="fetched"))
         except FETCH_ERRORS as exc:
-            status = "stale" if prev else "unavailable"
-            reports.append(
-                SourceReport(name="github", account=github_user, status=status, detail=str(exc)[:200])
-            )
+            reports.append(_failed("github", github_user, exc, has_history=prev is not None))
 
-        gl_parts: list[dict[dt.date, int]] = []
-        gl_ok = True
-        for t in targets:
-            account = f"{t.base_url.removeprefix('https://').rstrip('/')}/{t.username}"
+        gl_parts: dict[str, dict[dt.date, int]] = {}
+        for index, t in enumerate(targets, start=1):
+            label = _public_label(t, index)
+            last = previous_gitlab_part(prev, label, only_account=len(targets) == 1)
             gl_token = os.environ.get(t.token_env, "")
             try:
                 if gl_token:
-                    part = gitlab_counts_with_token(client, t.base_url, gl_token, start, end)
+                    part = gitlab_counts_with_token(client, t.base_url, t.username, gl_token, start, end)
                 else:
                     part = gitlab_counts_public(client, t.base_url, t.username, start, end)
-                gl_parts.append(part)
-                how = "token" if gl_token else "public calendar"
-                reports.append(
-                    SourceReport(name="gitlab", account=account, status="ok", detail=f"fetched ({how})")
-                )
+                gl_parts[label] = part
+                reports.append(SourceReport(name="gitlab", account=label, status="ok", detail="fetched"))
             except FETCH_ERRORS as exc:
-                gl_ok = False
-                status = "stale" if prev else "unavailable"
-                reports.append(
-                    SourceReport(name="gitlab", account=account, status=status, detail=str(exc)[:200])
-                )
+                gl_parts[label] = last
+                reports.append(_failed("gitlab", label, exc, has_history=bool(last)))
 
     github = with_fallback(gh, previous_counts(prev, "github"), complete=gh_ok)
-    gitlab_counts = with_fallback(sum_counts(gl_parts), previous_counts(prev, "gitlab"), complete=gl_ok)
+    gitlab_counts = sum_counts(gl_parts.values())
     snapshot = Snapshot(
         generated_at=now.replace(microsecond=0),
         start=start,
         end=end,
         sources=reports,
         days=merge(github, gitlab_counts, start, end),
+        gitlab_by_source={
+            label: nonzero({d: n for d, n in part.items() if start <= d <= end})
+            for label, part in gl_parts.items()
+        },
     )
     if not any(r.status == "ok" for r in reports) and prev is None:
         _print_reports(reports)

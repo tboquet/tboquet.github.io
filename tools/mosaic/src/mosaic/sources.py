@@ -70,6 +70,18 @@ class _GlCalendar(RootModel[dict[dt.date, int]]):
     pass
 
 
+class _GlUser(BaseModel):
+    username: str
+
+
+class _GlMergeRequest(BaseModel):
+    created_at: dt.datetime
+
+
+class _GlMergeRequests(RootModel[list[_GlMergeRequest]]):
+    pass
+
+
 def github_counts(
     client: httpx.Client, login: str, token: str, start: dt.date, end: dt.date
 ) -> dict[dt.date, int]:
@@ -92,26 +104,53 @@ def github_counts(
     return {d.date: d.contributionCount for w in weeks for d in w.contributionDays if start <= d.date <= end}
 
 
-def gitlab_counts_with_token(
-    client: httpx.Client, base_url: str, token: str, start: dt.date, end: dt.date
-) -> dict[dt.date, int]:
-    """The token owner's own events, private projects included. Only counts per day are kept."""
-    stamps: list[dt.datetime] = []
+def _gitlab_pages(client: httpx.Client, url: str, params: dict[str, str | int], token: str) -> list[object]:
+    """Every page of a GitLab list endpoint; refuses to return a partial list."""
+    items: list[object] = []
     page = "1"
-    after = (start - dt.timedelta(days=1)).isoformat()
     for _ in range(GITLAB_MAX_PAGES):
         res = client.get(
-            f"{base_url.rstrip('/')}/api/v4/events",
-            params={"after": after, "per_page": GITLAB_PAGE_SIZE, "page": page},
+            url,
+            params={**params, "per_page": GITLAB_PAGE_SIZE, "page": page},
             headers={"PRIVATE-TOKEN": token},
         )
         res.raise_for_status()
-        stamps.extend(e.created_at for e in _GlEvents.model_validate(res.json()).root)
+        body = res.json()
+        if not isinstance(body, list):
+            raise SourceUnavailable(f"{url} did not return a list")
+        items.extend(body)
         page = res.headers.get("x-next-page", "")
         if not page:
-            break
-    else:
-        raise SourceUnavailable(f"{base_url}: over {GITLAB_MAX_PAGES} pages of events, counts incomplete")
+            return items
+    raise SourceUnavailable(f"{url}: over {GITLAB_MAX_PAGES} pages, counts incomplete")
+
+
+def gitlab_counts_with_token(
+    client: httpx.Client, base_url: str, username: str, token: str, start: dt.date, end: dt.date
+) -> dict[dt.date, int]:
+    """The token owner's own activity, private projects included. Only counts per day are kept.
+
+    GitLab's events API leaves out merge request events, so opened merge requests are added from
+    the merge requests API. Merges and approvals by the user are still not counted.
+    """
+    api = f"{base_url.rstrip('/')}/api/v4"
+    me = client.get(f"{api}/user", headers={"PRIVATE-TOKEN": token})
+    me.raise_for_status()
+    owner = _GlUser.model_validate(me.json()).username
+    if owner.lower() != username.lower():
+        raise SourceUnavailable("the token belongs to a different GitLab account")
+
+    after = (start - dt.timedelta(days=1)).isoformat()
+    events = _GlEvents.model_validate(_gitlab_pages(client, f"{api}/events", {"after": after}, token)).root
+    mrs = _GlMergeRequests.model_validate(
+        _gitlab_pages(
+            client,
+            f"{api}/merge_requests",
+            {"scope": "created_by_me", "state": "all", "created_after": f"{start.isoformat()}T00:00:00Z"},
+            token,
+        )
+    ).root
+    stamps = [e.created_at for e in events] + [m.created_at for m in mrs]
     return {day: n for day, n in count_by_day(stamps).items() if start <= day <= end}
 
 

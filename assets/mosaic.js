@@ -8,6 +8,7 @@
   const LIVE_GITHUB_URL = "https://github-contributions-api.jogruber.de/v4/tboquet?y=last";
   const REFRESH_MS = 10 * 60 * 1000;
   const LIVE_TIMEOUT_MS = 6000;
+  const SNAPSHOT_TIMEOUT_MS = 8000;
   const DAY_MS = 86400000;
 
   const $ = (sel) => document.querySelector(sel);
@@ -20,7 +21,9 @@
 
   let lastLoad = 0;
   let current = null;
-  let lastSnapshot = null; // reused when a later refresh of the snapshot fails
+  // Each source keeps its last good answer, so one failed refresh never blanks the other's counts.
+  let lastSnapshot = null;
+  let lastLive = null;
 
   const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
   const parseDay = (s) => Date.parse(s + "T00:00:00Z");
@@ -189,50 +192,72 @@
 
   function freshness(snapshot, liveOk) {
     const el = $("[data-updated]");
-    const synced = snapshot && (snapshot.sources || []).some((s) => s.status !== "unavailable");
+    const sources = (snapshot && snapshot.sources) || [];
+    const synced = sources.some((s) => s.status !== "unavailable");
+    // generated_at is when the counts last changed and were published, not every check.
     const at = synced ? Date.parse(snapshot.generated_at) : null;
     const ago = at ? Math.max(0, Math.round((Date.now() - at) / 60000)) : null;
-    const label = ago === null ? "" : ago < 1 ? "Synced just now." : ago < 120 ? "Synced " + ago + " min ago." : "Synced " + Math.round(ago / 60) + " h ago.";
-    el.textContent = liveOk ? ("GitHub live. " + label).trim() : label;
+    const parts = [];
+    if (liveOk) parts.push("GitHub live.");
+    if (ago !== null) parts.push(ago < 1 ? "Updated just now." : ago < 120 ? "Updated " + ago + " min ago." : "Updated " + Math.round(ago / 60) + " h ago.");
+    const stale = [...new Set(sources.filter((s) => s.status === "stale").map((s) => s.name === "github" ? "GitHub" : "GitLab"))];
+    if (stale.length) parts.push(stale.join(" and ") + " counts are from an earlier sync.");
+    el.textContent = parts.join(" ");
   }
 
   async function load() {
     lastLoad = Date.now();
-    const [snap, live] = await Promise.allSettled([getJSON(SNAPSHOT_URL), getJSON(LIVE_GITHUB_URL, LIVE_TIMEOUT_MS)]);
+    const [snap, live] = await Promise.allSettled([
+      getJSON(SNAPSHOT_URL, SNAPSHOT_TIMEOUT_MS),
+      getJSON(LIVE_GITHUB_URL, LIVE_TIMEOUT_MS),
+    ]);
     if (snap.status === "fulfilled") lastSnapshot = snap.value;
-    const snapshot = lastSnapshot;
-    const liveData = live.status === "fulfilled" ? live.value : null;
-    if (!snapshot && !liveData) {
+    if (live.status === "fulfilled") lastLive = live.value;
+    if (!lastSnapshot && !lastLive) {
       if (!current) readout.textContent = "Activity is unavailable right now.";
       return;
     }
     const now = new Date();
     const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-    current = buildWindow(snapshot, liveData, todayMs);
+    current = buildWindow(lastSnapshot, lastLive, todayMs);
     render(current);
-    freshness(snapshot, Boolean(liveData));
+    restoreActive();
+    freshness(lastSnapshot, live.status === "fulfilled");
   }
 
-  // Readout on hover, focus and tap; arrow keys move between days.
-  let active = null;
-  function show(cell) {
-    if (!cell || !cell.dataset.idx || !current) return;
-    if (active) active.classList.remove("is-active");
-    active = cell;
+  // The selected day is kept by index, so it survives the cells being rebuilt on refresh.
+  let activeIdx = -1;
+  const cellAt = (idx) => grid.querySelector(`i[data-idx="${idx}"]`);
+  function show(idx, scroll) {
+    if (!current || idx < 0 || idx >= current.length) return;
+    const prev = activeIdx >= 0 && cellAt(activeIdx);
+    if (prev) prev.classList.remove("is-active");
+    activeIdx = idx;
+    const cell = cellAt(idx);
+    if (!cell) return;
     cell.classList.add("is-active");
-    readout.textContent = describe(current[Number(cell.dataset.idx)]);
+    readout.textContent = describe(current[idx]);
+    if (scroll) cell.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
-  grid.addEventListener("pointerover", (e) => show(e.target.closest("i")));
-  grid.addEventListener("click", (e) => show(e.target.closest("i")));
+  function restoreActive() {
+    if (activeIdx >= 0) show(Math.min(activeIdx, current.length - 1), false);
+    else if (document.activeElement === grid) show(current.length - 1, true);
+  }
+  const idxOf = (target) => {
+    const cell = target && target.closest ? target.closest("i[data-idx]") : null;
+    return cell ? Number(cell.dataset.idx) : -1;
+  };
+  grid.addEventListener("pointerover", (e) => show(idxOf(e.target), false));
+  grid.addEventListener("click", (e) => show(idxOf(e.target), false));
   grid.tabIndex = 0;
-  grid.addEventListener("focus", () => { if (!active && current) show(grid.querySelector(`i[data-idx="${current.length - 1}"]`)); });
+  grid.addEventListener("focus", () => { if (activeIdx < 0 && current) show(current.length - 1, true); });
   grid.addEventListener("keydown", (e) => {
-    if (!active || !current) return;
+    if (!current) return;
     const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[e.key];
     if (!step) return;
     e.preventDefault();
-    const next = Math.min(current.length - 1, Math.max(0, Number(active.dataset.idx) + step));
-    show(grid.querySelector(`i[data-idx="${next}"]`));
+    const from = activeIdx < 0 ? current.length - 1 : activeIdx;
+    show(Math.min(current.length - 1, Math.max(0, from + step)), true);
   });
 
   const year = $("[data-year]");
