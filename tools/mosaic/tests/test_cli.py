@@ -133,6 +133,7 @@ def test_failed_account_keeps_its_own_counts_and_stays_anonymous(
     monkeypatch.setenv("GITHUB_TOKEN", "t")
     monkeypatch.setenv("GITLAB_TOKEN", "a")
     monkeypatch.setenv("WORK_TOKEN", "b")
+    monkeypatch.setenv("MOSAIC_HISTORY_SALT", "s")
     prev = tmp_path / "prev.json"
     prev.write_text(
         json.dumps(
@@ -143,12 +144,8 @@ def test_failed_account_keeps_its_own_counts_and_stays_anonymous(
                 "sources": SYNCED,
                 "days": [{"date": "2026-12-19", "github": 0, "gitlab": 8}],
                 "gitlab_by_source": {
-                    history_key(cli._parse_gitlab("https://gitlab.com|tom.boquet|X"), 1, "a"): {
-                        "2026-12-19": 5
-                    },
-                    history_key(cli._parse_gitlab("https://git.example.com|tom|X"), 2, "b"): {
-                        "2026-12-19": 3
-                    },
+                    history_key(cli._parse_gitlab("https://gitlab.com|tom.boquet|X"), "s"): {"2026-12-19": 5},
+                    history_key(cli._parse_gitlab("https://git.example.com|tom|X"), "s"): {"2026-12-19": 3},
                 },
             }
         )

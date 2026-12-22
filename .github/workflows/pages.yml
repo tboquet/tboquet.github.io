@@ -46,6 +46,7 @@ jobs:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
           GITLAB_WORK_TOKEN: ${{ secrets.GITLAB_WORK_TOKEN }}
           GITLAB_WORK_URL: ${{ secrets.GITLAB_WORK_URL }}
+          MOSAIC_HISTORY_SALT: ${{ secrets.MOSAIC_HISTORY_SALT }}
           GITLAB_WORK_USER: ${{ vars.GITLAB_WORK_USER }}
         run: |
           args=(

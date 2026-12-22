@@ -40,6 +40,7 @@ app = typer.Typer(no_args_is_help=True, help="Joint GitHub + GitLab contribution
 console = Console(stderr=True)
 
 HTTP_TIMEOUT_S: Final[float] = 20.0
+HISTORY_SALT_ENV: Final[str] = "MOSAIC_HISTORY_SALT"
 FETCH_ERRORS: Final = (httpx.HTTPError, SourceUnavailable, pydantic.ValidationError, json.JSONDecodeError)
 
 
@@ -88,13 +89,18 @@ def fetch(
             synced = previously_synced(prev, "github", github_user)
             reports.append(_failed("github", github_user, exc, has_history=synced))
 
-        gl_parts: dict[str, dict[dt.date, int]] = {}  # keyed by history_key
+        gl_parts: dict[str, dict[dt.date, int]] = {}  # history key, or the label when there is none
+        unkept: set[str] = set()
         gl_failed = False
+        salt = os.environ.get(HISTORY_SALT_ENV, "")
         for index, t in enumerate(targets, start=1):
             label = public_label(t, index)
             gl_token = os.environ.get(t.token_env, "")
-            key = history_key(t, index, gl_token)
-            last = previous_gitlab_part(prev, [key], only_account=len(targets) == 1)
+            kept = history_key(t, salt)
+            key = kept or label
+            if kept is None:
+                unkept.add(key)
+            last = previous_gitlab_part(prev, [kept] if kept else [], only_account=len(targets) == 1)
             try:
                 if gl_token:
                     part = gitlab_counts_with_token(client, t.base_url, t.username, gl_token, start, end)
@@ -110,6 +116,7 @@ def fetch(
 
     github = with_fallback(gh, previous_counts(prev, "github"), complete=gh_ok)
     gitlab_counts, history = gitlab_totals(gl_parts, prev, gl_failed, start, end)
+    history = {key: part for key, part in history.items() if key not in unkept}
     snapshot = Snapshot(
         generated_at=now.replace(microsecond=0),
         start=start,

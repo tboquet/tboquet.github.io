@@ -7,12 +7,20 @@ def _t(url: str) -> GitLabTarget:
 
 
 def test_self_hosted_keys_differ_by_path_and_port_and_hide_the_host() -> None:
-    a = history_key(_t("https://git.example.com/a"), 2, "tok")
-    b = history_key(_t("https://git.example.com/b"), 2, "tok")
-    c = history_key(_t("https://git.example.com:8443/a"), 2, "tok")
-    assert len({a, b, c}) == 3
-    assert "example" not in a
+    keys = {
+        history_key(_t(u), "salt")
+        for u in ("https://g.example.com/a", "https://g.example.com/b", "https://g.example.com:8443/a")
+    }
+    assert len(keys) == 3
+    assert not any("example" in (k or "") for k in keys)
+
+
+def test_self_hosted_key_needs_a_salt_and_ignores_order_and_token() -> None:
+    assert history_key(_t("https://g.example.com"), "") is None
+    assert history_key(_t("https://g.example.com"), "salt") == history_key(
+        _t("https://g.example.com"), "salt"
+    )
 
 
 def test_gitlab_com_keys_by_its_public_label() -> None:
-    assert history_key(_t("https://gitlab.com"), 1, "tok") == "gitlab.com/tom"
+    assert history_key(_t("https://gitlab.com"), "") == "gitlab.com/tom"
