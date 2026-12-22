@@ -53,7 +53,6 @@
       {"@type": "CollegeOrUniversity", "name": "HEC Montréal"},
       {"@type": "CollegeOrUniversity", "name": "Université de Montréal"}
     ],
-    "hasCredential": {"@type": "EducationalOccupationalCredential", "name": "Google Cloud Professional Machine Learning Engineer"},
     "sameAs": [
       "https://github.com/tboquet",
       "https://gitlab.com/tom.boquet",
@@ -97,15 +96,14 @@
   <figure class="mosaic" aria-describedby="mosaic-summary">
     <div class="mosaic__frame">
       <div class="mosaic__months" data-months aria-hidden="true"></div>
-      <div class="mosaic__grid" data-grid role="img" aria-label="Daily contributions over the last year"></div>
+      <div class="mosaic__body">
+        <div class="mosaic__days" aria-hidden="true"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>
+        <div class="mosaic__grid" data-grid role="img" aria-label="Daily contributions over the last year"></div>
+      </div>
     </div>
     <figcaption>
       <p class="readout" data-readout aria-live="polite">Hover or tap a day.</p>
-      <ul class="legend" aria-label="Legend">
-        <li><i class="sw sw--gh"></i>GitHub</li>
-        <li><i class="sw sw--mix"></i>Both</li>
-        <li><i class="sw sw--gl"></i>GitLab</li>
-      </ul>
+      <p class="legend" aria-hidden="true">Less <i class="sw" style="background:var(--l0)"></i><i class="sw" style="background:var(--l1)"></i><i class="sw" style="background:var(--l2)"></i><i class="sw" style="background:var(--l3)"></i><i class="sw" style="background:var(--l4)"></i> More</p>
     </figcaption>
   </figure>
   <dl class="stats" id="mosaic-summary">
@@ -119,7 +117,6 @@
 <section id="work" aria-labelledby="work-title">
   <div class="section-head">
     <h2 id="work-title">What I do</h2>
-    <p class="meta">Read from more than a decade of commits, papers and shipped systems.</p>
   </div>
 
   <ol class="pillars">
@@ -135,14 +132,13 @@
     </li>
     <li>
       <h3>Research turned into product</h3>
-      <p>Generative models, metric learning and Bayesian deep learning, carried from paper to production. <a href="https://arxiv.org/abs/1806.08317">Fashion-Gen</a> (100+ citations) started the first image generation challenge at a computer vision conference; the uncertainty modules my team added to Unity's ad ranking cut unexplored campaigns by more than 30%.</p>
+      <p>Generative models, metric learning and Bayesian deep learning, carried from paper to production. <a href="https://arxiv.org/abs/1806.08317">Fashion-Gen</a> (100+ citations) ran the first image generation challenge at ECCV, through the Workshop on Computer Vision for Fashion, Art and Design that my team co-organized at <a href="https://sites.google.com/view/eccvfashion/">ECCV 2018 in Munich</a> and <a href="https://sites.google.com/view/cvcreative/home">ICCV 2019 in Seoul</a>; the uncertainty modules my team added to Unity's ad ranking cut unexplored campaigns by more than 30%.</p>
       <p class="tags">TensorFlow · PyTorch · Probabilistic models · GANs · Few-shot learning</p>
     </li>
   </ol>
 
   <div class="principles">
     <p>I believe in <em>aesthetics</em>, <em>recursive design</em> and <em>simplicity</em>.</p>
-    <p class="small">This page follows them: one typeface family, one grid, and one image made from my own work. The mark in the corner is the last seven weeks of that same mosaic.</p>
   </div>
 </section>
 
@@ -186,7 +182,7 @@
     <li><span class="when">2024 – 2025</span><span class="what"><b>EBB</b></span><span class="role">Head of AI architecture. Generative AI training and serving platform for live exhibitions across Europe.</span></li>
     <li><span class="when">2023 – 2025</span><span class="what"><b>Mistplay</b></span><span class="role">Staff ML engineer, lead. Pricing models and infrastructure: 17% yearly revenue increase from the first two projects.</span></li>
     <li><span class="when">2020 – 2023</span><span class="what"><b>Unity Technologies</b></span><span class="role">Staff and senior data scientist, lead. Ad ranking at 10 billion requests a week; feature pipeline rebuild that cut $3M a year in cloud costs; data foundations for Muse.</span></li>
-    <li><span class="when">2017 – 2020</span><span class="what"><b>Element AI</b>, now ServiceNow Research</span><span class="role">Applied research scientist, lead. Hyperparameter search services, Fashion-Gen, multimodal news search for Radio-Canada.</span></li>
+    <li><span class="when">2017 – 2020</span><span class="what"><b>Element AI</b>, now ServiceNow Research</span><span class="role">Applied research scientist, lead. Hyperparameter search services, the Fashion-Gen dataset and challenge (ECCV 2018, ICCV 2019), multimodal news search for Radio-Canada.</span></li>
     <li><span class="when">2013 – 2017</span><span class="what"><b>R2</b>, <b>Gameloft</b>, <b>Intema</b></span><span class="role">Anomaly detection for chemical plants, player trajectory models worth $2M a year, A/B testing tools.</span></li>
   </ol>
 
@@ -197,7 +193,6 @@
         <li>Doctoral studies, Decision Sciences, HEC Montréal and GERAD</li>
         <li>M.Sc. Business Intelligence, HEC Montréal, honours</li>
         <li>B.Sc. Mathematics and Economics, Université de Montréal, honours</li>
-        <li>Google Cloud Professional Machine Learning Engineer</li>
       </ul>
     </div>
     <div>
@@ -225,7 +220,7 @@
 </main>
 
 <footer class="foot">
-  <p>© <span data-year>2026</span> Thomas Boquet. Hand-built, no framework. The mosaic refreshes every ten minutes.</p>
+  <p>© <span data-year>2026</span> Thomas Boquet</p>
 </footer>
 
 <script src="/assets/mosaic.js" defer></script>

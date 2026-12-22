@@ -5,8 +5,9 @@ The personal page of [tboquet](https://github.com/tboquet), served by GitHub Pag
 
 ## The contribution mosaic
 
-The activity section shows one mosaic for GitHub and GitLab together. Each square is a day: its
-strength is the day's total, and its hue shows the mix, blue for GitHub and orange for GitLab.
+The activity section shows one mosaic for GitHub and GitLab together, laid out like GitLab's
+profile calendar and coloured with GitHub's five-step green scale. Each square is a day; its shade
+is the day's GitHub + GitLab total, by quartile of active days.
 
 Freshness comes from two places:
 
@@ -17,9 +18,10 @@ Freshness comes from two places:
 - **Live GitHub.** In the browser, `assets/mosaic.js` also asks a public GitHub contributions API
   for today's counts. It reloads both on page load and every 10 minutes while the tab is visible.
 
-The same run also draws `mosaic.svg` and `mosaic-dark.svg` at the site root. The GitHub profile
-README in [tboquet/tboquet](https://github.com/tboquet/tboquet) embeds them, so the profile shows the
-same mosaic.
+The same run also draws `mosaic.svg`, `mosaic-dark.svg` and `mosaic-auto.svg` at the site root.
+`mosaic-auto.svg` switches between GitHub's light and dark greens with the viewer's colour scheme.
+A workflow in [tboquet/tboquet](https://github.com/tboquet/tboquet) copies it into that repo every 30
+minutes, so the profile README shows the same mosaic from a file of its own.
 
 ### Sources and secrets
 
@@ -28,16 +30,18 @@ same mosaic.
 | GitHub public contributions | nothing, the workflow token reads them | yes, works out of the box |
 | GitHub private contributions | secret `CONTRIBUTIONS_GITHUB_TOKEN`: a fine-grained token with no repository access; the profile must show private contributions | optional |
 | gitlab.com (`tom.boquet`) | secret `GITLAB_TOKEN`: a personal access token with `read_api`. The profile is private, so without it GitLab shows zero | yes, for GitLab |
-| A self-hosted GitLab | variables `GITLAB_WORK_URL` and `GITLAB_WORK_USER`, secret `GITLAB_WORK_TOKEN` (`read_api`) | optional |
+| A self-hosted GitLab | secrets `GITLAB_WORK_URL` and `GITLAB_WORK_TOKEN` (`read_api`), variable `GITLAB_WORK_USER`; secret `MOSAIC_HISTORY_SALT` (any long random string) so a failed fetch keeps that account's last counts | optional |
 
 When a source fails, the snapshot keeps that source's last known counts and marks it `stale`
-instead of dropping it to zero. The last snapshot lives on the `contributions-data` branch; its
-updates also keep GitHub from switching the schedule off after 60 quiet days.
+instead of dropping it to zero; with several GitLab accounts, each falls back to its own counts.
+A GitLab token must belong to the configured user, or the account is skipped. A self-hosted GitLab
+appears in the public snapshot only as "self-hosted GitLab N". Error details go to the workflow log,
+not the snapshot; keep `GITLAB_WORK_URL` a secret so that the log masks it. The last published snapshot lives on the `contributions-data` branch, written
+only after a deploy succeeds; its updates also keep GitHub from switching the schedule off after 60
+quiet days.
 
-### One-time setup
-
-In **Settings → Pages**, set **Source** to **GitHub Actions**. Until then GitHub serves `master`
-as-is: the page works, with live GitHub counts and the seed snapshot.
+The fetcher also reads the merge requests the user opened, and counts each one once, whether or not
+GitLab's events list already has it.
 
 ## Working on it
 

@@ -6,11 +6,13 @@ from typing import Final
 import httpx
 from pydantic import BaseModel, RootModel
 
-from mosaic.calendar import count_by_day
+from mosaic.calendar import count_by_day, date_slices
 
 GITHUB_GRAPHQL: Final[str] = "https://api.github.com/graphql"
 GITLAB_PAGE_SIZE: Final[int] = 100
 GITLAB_MAX_PAGES: Final[int] = 200
+# A year in one offset-paged list stops short on a busy account; short slices stay shallow.
+GITLAB_SLICE_DAYS: Final[int] = 14
 
 _CALENDAR_QUERY: Final[str] = """
 query($login: String!, $from: DateTime!, $to: DateTime!) {
@@ -60,6 +62,9 @@ class _GhResponse(BaseModel):
 
 class _GlEvent(BaseModel):
     created_at: dt.datetime
+    action_name: str | None = None
+    target_type: str | None = None
+    target_id: int | None = None
 
 
 class _GlEvents(RootModel[list[_GlEvent]]):
@@ -67,6 +72,19 @@ class _GlEvents(RootModel[list[_GlEvent]]):
 
 
 class _GlCalendar(RootModel[dict[dt.date, int]]):
+    pass
+
+
+class _GlUser(BaseModel):
+    username: str
+
+
+class _GlMergeRequest(BaseModel):
+    id: int
+    created_at: dt.datetime
+
+
+class _GlMergeRequests(RootModel[list[_GlMergeRequest]]):
     pass
 
 
@@ -93,25 +111,50 @@ def github_counts(
 
 
 def gitlab_counts_with_token(
-    client: httpx.Client, base_url: str, token: str, start: dt.date, end: dt.date
+    client: httpx.Client, base_url: str, username: str, token: str, start: dt.date, end: dt.date
 ) -> dict[dt.date, int]:
-    """The token owner's own events, private projects included. Only counts per day are kept."""
+    """The token owner's own activity, private projects included. Only counts per day are kept.
+
+    Opened merge requests count once each, whether or not the events list already has them.
+    """
+    api = f"{base_url.rstrip('/')}/api/v4"
+    me = client.get(f"{api}/user", headers={"PRIVATE-TOKEN": token})
+    me.raise_for_status()
+    owner = _GlUser.model_validate(me.json()).username
+    if owner.lower() != username.lower():
+        raise SourceUnavailable("the token belongs to a different GitLab account")
+
     stamps: list[dt.datetime] = []
-    page = "1"
-    after = (start - dt.timedelta(days=1)).isoformat()
-    for _ in range(GITLAB_MAX_PAGES):
-        res = client.get(
-            f"{base_url.rstrip('/')}/api/v4/events",
-            params={"after": after, "per_page": GITLAB_PAGE_SIZE, "page": page},
-            headers={"PRIVATE-TOKEN": token},
+    opened: set[int] = set()
+    mrs_by_id: dict[int, dt.datetime] = {}
+    for lo, hi in date_slices(start, end, GITLAB_SLICE_DAYS):
+        # `after` and `before` are exclusive day bounds in the events API.
+        bounds: dict[str, str | int] = {
+            "after": (lo - dt.timedelta(days=1)).isoformat(),
+            "before": (hi + dt.timedelta(days=1)).isoformat(),
+        }
+        events = _GlEvents.model_validate(_gitlab_pages(client, f"{api}/events", bounds, token)).root
+        stamps.extend(e.created_at for e in events)
+        opened.update(
+            e.target_id
+            for e in events
+            if e.target_type == "MergeRequest" and e.action_name == "opened" and e.target_id is not None
         )
-        res.raise_for_status()
-        stamps.extend(e.created_at for e in _GlEvents.model_validate(res.json()).root)
-        page = res.headers.get("x-next-page", "")
-        if not page:
-            break
-    else:
-        raise SourceUnavailable(f"{base_url}: over {GITLAB_MAX_PAGES} pages of events, counts incomplete")
+        mrs = _GlMergeRequests.model_validate(
+            _gitlab_pages(
+                client,
+                f"{api}/merge_requests",
+                {
+                    "scope": "created_by_me",
+                    "state": "all",
+                    "created_after": f"{lo.isoformat()}T00:00:00Z",
+                    "created_before": f"{(hi + dt.timedelta(days=1)).isoformat()}T00:00:00Z",
+                },
+                token,
+            )
+        ).root
+        mrs_by_id.update((m.id, m.created_at) for m in mrs)
+    stamps.extend(at for mr_id, at in mrs_by_id.items() if mr_id not in opened)
     return {day: n for day, n in count_by_day(stamps).items() if start <= day <= end}
 
 
@@ -125,3 +168,24 @@ def gitlab_counts_public(
     res.raise_for_status()
     calendar = _GlCalendar.model_validate(res.json()).root
     return {day: n for day, n in calendar.items() if start <= day <= end}
+
+
+def _gitlab_pages(client: httpx.Client, url: str, params: dict[str, str | int], token: str) -> list[object]:
+    """Every page of a GitLab list endpoint; refuses to return a partial list."""
+    items: list[object] = []
+    page = "1"
+    for _ in range(GITLAB_MAX_PAGES):
+        res = client.get(
+            url,
+            params={**params, "per_page": GITLAB_PAGE_SIZE, "page": page},
+            headers={"PRIVATE-TOKEN": token},
+        )
+        res.raise_for_status()
+        body = res.json()
+        if not isinstance(body, list):
+            raise SourceUnavailable(f"{url} did not return a list")
+        items.extend(body)
+        page = res.headers.get("x-next-page", "")
+        if not page:
+            return items
+    raise SourceUnavailable(f"{url}: over {GITLAB_MAX_PAGES} pages, counts incomplete")

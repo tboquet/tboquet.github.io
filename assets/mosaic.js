@@ -8,6 +8,7 @@
   const LIVE_GITHUB_URL = "https://github-contributions-api.jogruber.de/v4/tboquet?y=last";
   const REFRESH_MS = 10 * 60 * 1000;
   const LIVE_TIMEOUT_MS = 6000;
+  const SNAPSHOT_TIMEOUT_MS = 8000;
   const DAY_MS = 86400000;
 
   const $ = (sel) => document.querySelector(sel);
@@ -20,7 +21,15 @@
 
   let lastLoad = 0;
   let current = null;
-  let lastSnapshot = null; // reused when a later refresh of the snapshot fails
+  // Each source keeps its last good answer, so one failed refresh never blanks the other's counts.
+  let lastSnapshot = null;
+  let lastLive = null;
+
+  // Safari 13 has no replaceChildren.
+  function setChildren(el, frag) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    el.appendChild(frag);
+  }
 
   const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
   const parseDay = (s) => Date.parse(s + "T00:00:00Z");
@@ -59,12 +68,12 @@
     return days;
   }
 
-  // Pure: intensity buckets from quartiles of active days, so one huge day doesn't wash out the year.
+  // Pure: 0 for an empty day, then 1 to 4 by quartile, so one huge day doesn't wash out the year.
   function levels(days) {
     const active = days.map((d) => d.total).filter((n) => n > 0).sort((a, b) => a - b);
     const q = (p) => active.length ? active[Math.min(active.length - 1, Math.floor(p * active.length))] : 0;
     const cuts = [q(0.25), q(0.5), q(0.75)];
-    return (n) => (n <= 0 ? 0 : n <= cuts[0] ? 0.32 : n <= cuts[1] ? 0.52 : n <= cuts[2] ? 0.74 : 1);
+    return (n) => (n <= 0 ? 0 : n <= cuts[0] ? 1 : n <= cuts[1] ? 2 : n <= cuts[2] ? 3 : 4);
   }
 
   function summarize(days) {
@@ -85,8 +94,16 @@
     return dayFmt.format(new Date(d.ms)) + ": " + (parts.length ? parts.join(", ") : "no contributions");
   }
 
+  function palette() {
+    const css = getComputedStyle(document.documentElement);
+    return [0, 1, 2, 3, 4].map((i) => hexToRgb(css.getPropertyValue("--l" + i)));
+  }
+  const colorOf = (d, level, pal) => pal[level(d.total)];
+  const rgb = (c) => "rgb(" + c.join(",") + ")";
+
   function render(days) {
     const level = levels(days);
+    const pal = palette();
     const pad = new Date(days[0].ms).getUTCDay(); // columns start on Sunday
     const weeks = Math.ceil((pad + days.length) / 7);
     document.documentElement.style.setProperty("--weeks", String(weeks));
@@ -102,14 +119,10 @@
       c.dataset.idx = String(idx);
       c.tabIndex = -1;
       c.title = describe(d);
-      if (d.total === 0) c.className = "is-empty";
-      else {
-        c.style.setProperty("--level", String(level(d.total)));
-        c.style.setProperty("--mix", (d.gitlab / d.total).toFixed(3));
-      }
+      c.className = "l" + level(d.total);
       frag.appendChild(c);
     });
-    grid.replaceChildren(frag);
+    setChildren(grid, frag);
 
     // Month labels sit over the first week that starts in that month.
     const labels = new Array(weeks).fill("");
@@ -129,10 +142,10 @@
       span.textContent = text;
       mfrag.appendChild(span);
     }
-    months.replaceChildren(mfrag);
+    setChildren(months, mfrag);
 
     // On narrow screens the year scrolls sideways; start on the most recent weeks.
-    const frame = grid.parentElement;
+    const frame = grid.closest(".mosaic__frame");
     if (frame && frame.scrollWidth > frame.clientWidth) frame.scrollLeft = frame.scrollWidth;
 
     const s = summarize(days);
@@ -146,7 +159,7 @@
     grid.setAttribute("aria-label",
       "Daily contributions over the last year: " + nf.format(s.total) + " in total, " +
       nf.format(s.github) + " on GitHub and " + nf.format(s.gitlab) + " on GitLab.");
-    paintMark(days, level);
+    paintMark(days, level, pal);
   }
 
   // Recursive design: the logo and the favicon are the last seven weeks of this same mosaic.
@@ -155,28 +168,21 @@
     const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
-  const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
-  function paintMark(days, level) {
-    const css = getComputedStyle(document.documentElement);
-    const gh = hexToRgb(css.getPropertyValue("--gh"));
-    const gl = hexToRgb(css.getPropertyValue("--gl"));
-    const empty = hexToRgb(css.getPropertyValue("--empty"));
+  function paintMark(days, level, pal) {
     const tail = days.slice(-49);
-    const px = (d) => d.total === 0 ? empty : mixRgb(empty, mixRgb(gh, gl, d.gitlab / d.total), level(d.total));
-
     const mark = $(".mark__grid");
     const icon = document.createElement("canvas");
     icon.width = icon.height = 32;
     const ictx = icon.getContext("2d");
-    ictx.fillStyle = "rgb(" + empty.join(",") + ")";
+    ictx.fillStyle = rgb(pal[0]);
     ictx.fillRect(0, 0, 32, 32);
     const mctx = mark && mark.getContext("2d");
     tail.forEach((d, i) => {
       const col = Math.floor(i / 7), row = i % 7;
-      const rgb = "rgb(" + px(d).join(",") + ")";
-      if (mctx) { mctx.fillStyle = rgb; mctx.fillRect(col, row, 1, 1); }
-      ictx.fillStyle = rgb;
+      const fill = rgb(colorOf(d, level, pal));
+      if (mctx) { mctx.fillStyle = fill; mctx.fillRect(col, row, 1, 1); }
+      ictx.fillStyle = fill;
       ictx.fillRect(2 + col * 4, 2 + row * 4, 3, 3);
     });
     let link = document.querySelector('link[rel="icon"][data-live]');
@@ -191,54 +197,92 @@
 
   function freshness(snapshot, liveOk) {
     const el = $("[data-updated]");
-    const synced = snapshot && (snapshot.sources || []).some((s) => s.status !== "unavailable");
+    const sources = (snapshot && snapshot.sources) || [];
+    const synced = sources.some((s) => s.status !== "unavailable");
+    // generated_at is when the counts last changed and were published, not every check.
     const at = synced ? Date.parse(snapshot.generated_at) : null;
     const ago = at ? Math.max(0, Math.round((Date.now() - at) / 60000)) : null;
-    const label = ago === null ? "" : ago < 1 ? "Synced just now." : ago < 120 ? "Synced " + ago + " min ago." : "Synced " + Math.round(ago / 60) + " h ago.";
-    el.textContent = liveOk ? ("GitHub live. " + label).trim() : label;
+    const parts = [];
+    if (liveOk) parts.push("GitHub live.");
+    if (ago !== null) parts.push(ago < 1 ? "Updated just now." : ago < 120 ? "Updated " + ago + " min ago." : "Updated " + Math.round(ago / 60) + " h ago.");
+    const stale = [...new Set(sources.filter((s) => s.status === "stale").map((s) => s.name === "github" ? "GitHub" : "GitLab"))];
+    if (stale.length) parts.push(stale.join(" and ") + " counts are from an earlier sync.");
+    el.textContent = parts.join(" ");
   }
 
   async function load() {
     lastLoad = Date.now();
-    const [snap, live] = await Promise.allSettled([getJSON(SNAPSHOT_URL), getJSON(LIVE_GITHUB_URL, LIVE_TIMEOUT_MS)]);
+    const [snap, live] = await Promise.allSettled([
+      getJSON(SNAPSHOT_URL, SNAPSHOT_TIMEOUT_MS),
+      getJSON(LIVE_GITHUB_URL, LIVE_TIMEOUT_MS),
+    ]);
     if (snap.status === "fulfilled") lastSnapshot = snap.value;
-    const snapshot = lastSnapshot;
-    const liveData = live.status === "fulfilled" ? live.value : null;
-    if (!snapshot && !liveData) {
+    if (live.status === "fulfilled") lastLive = live.value;
+    // Without a fresh live answer, the last sync of GitHub wins, so a downward correction shows.
+    const synced = lastSnapshot && (lastSnapshot.sources || []).some((s) => s.name === "github" && s.status === "ok");
+    if (live.status !== "fulfilled" && synced) lastLive = null;
+    if (!lastSnapshot && !lastLive) {
       if (!current) readout.textContent = "Activity is unavailable right now.";
       return;
     }
     const now = new Date();
     const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-    current = buildWindow(snapshot, liveData, todayMs);
+    current = buildWindow(lastSnapshot, lastLive, todayMs);
     render(current);
-    freshness(snapshot, Boolean(liveData));
+    restoreActive();
+    freshness(lastSnapshot, live.status === "fulfilled");
   }
 
-  // Readout on hover, focus and tap; arrow keys move between days.
-  let active = null;
-  function show(cell) {
-    if (!cell || !cell.dataset.idx || !current) return;
-    if (active) active.classList.remove("is-active");
-    active = cell;
+  // The selected day is kept by date, so it survives refreshes, theme redraws and the window
+  // moving forward at midnight.
+  let activeDate = null;
+  const cellAt = (idx) => grid.querySelector(`i[data-idx="${idx}"]`);
+  const indexOfDate = (date) => (current ? current.findIndex((d) => d.date === date) : -1);
+  function show(idx, scroll) {
+    if (!current || idx < 0 || idx >= current.length) return;
+    const prev = grid.querySelector("i.is-active");
+    if (prev) prev.classList.remove("is-active");
+    activeDate = current[idx].date;
+    const cell = cellAt(idx);
+    if (!cell) return;
     cell.classList.add("is-active");
-    readout.textContent = describe(current[Number(cell.dataset.idx)]);
+    readout.textContent = describe(current[idx]);
+    if (scroll) cell.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
-  grid.addEventListener("pointerover", (e) => show(e.target.closest("i")));
-  grid.addEventListener("click", (e) => show(e.target.closest("i")));
+  function restoreActive() {
+    const idx = activeDate ? indexOfDate(activeDate) : -1;
+    if (idx >= 0) show(idx, document.activeElement === grid);
+    else if (activeDate) { activeDate = null; readout.textContent = "Hover or tap a day."; }
+    if (!activeDate && document.activeElement === grid) show(current.length - 1, true);
+  }
+  const idxOf = (target) => {
+    const cell = target && target.closest ? target.closest("i[data-idx]") : null;
+    return cell ? Number(cell.dataset.idx) : -1;
+  };
+  grid.addEventListener("pointerover", (e) => show(idxOf(e.target), false));
+  grid.addEventListener("click", (e) => show(idxOf(e.target), false));
   grid.tabIndex = 0;
-  grid.addEventListener("focus", () => { if (!active && current) show(grid.querySelector(`i[data-idx="${current.length - 1}"]`)); });
+  grid.addEventListener("focus", () => { if (!activeDate && current) show(current.length - 1, true); });
   grid.addEventListener("keydown", (e) => {
-    if (!active || !current) return;
+    if (!current) return;
     const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[e.key];
     if (!step) return;
     e.preventDefault();
-    const next = Math.min(current.length - 1, Math.max(0, Number(active.dataset.idx) + step));
-    show(grid.querySelector(`i[data-idx="${next}"]`));
+    const at = activeDate ? indexOfDate(activeDate) : -1;
+    const from = at < 0 ? current.length - 1 : at;
+    show(Math.min(current.length - 1, Math.max(0, from + step)), true);
   });
 
   const year = $("[data-year]");
   if (year) year.textContent = String(new Date().getFullYear());
+
+  // The corner mark and favicon are canvases: redraw them when light and dark switch.
+  if (window.matchMedia) {
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const redraw = () => { if (current) { render(current); restoreActive(); } };
+    if (scheme.addEventListener) scheme.addEventListener("change", redraw);
+    else if (scheme.addListener) scheme.addListener(redraw); // Safari 13 and older webviews
+  }
 
   load();
   setInterval(() => { if (document.visibilityState === "visible") load(); }, REFRESH_MS);

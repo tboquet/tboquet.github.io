@@ -39,6 +39,8 @@ class Snapshot(BaseModel):
     end: dt.date
     sources: list[SourceReport]
     days: list[Day]
+    # Each GitLab account's own nonzero days, so a failed account falls back to its own counts.
+    gitlab_by_source: dict[str, dict[dt.date, int]] = Field(default_factory=dict)
 
 
 class GitLabTarget(BaseModel):

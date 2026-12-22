@@ -14,8 +14,9 @@ ten seconds gets role, scale and results; a search engine gets the same in plain
 - **One image, made of the work.** The contribution mosaic is the only picture. The corner mark and
   the favicon are redrawn from its last seven weeks on every refresh: the page's logo is its own
   data, which is the recursive part.
-- **Two accents with a meaning.** Blue is GitHub and orange is GitLab; days with both blend. They
-  are used nowhere else, except the small square on section labels.
+- **GitHub's greens, GitLab's layout.** The mosaic uses GitHub's contribution colours so it sits
+  well next to GitHub's own calendar, with GitLab's month and weekday labels. Elsewhere the greens
+  mark only the small square on section labels and the highlight in the principles line.
 - **Restraint in motion.** Only a hover on a day moves, and it stops under reduced motion.
 
 ## What the research said
