@@ -6,6 +6,7 @@ import pytest
 from typer.testing import CliRunner
 
 from mosaic import cli
+from mosaic.accounts import history_key
 
 runner = CliRunner()
 
@@ -133,8 +134,12 @@ def test_failed_account_keeps_its_own_counts_and_stays_anonymous(
                 "sources": [],
                 "days": [{"date": "2026-12-19", "github": 0, "gitlab": 8}],
                 "gitlab_by_source": {
-                    cli._history_key(cli._parse_gitlab("https://gitlab.com|tom.boquet|X")): {"2026-12-19": 5},
-                    cli._history_key(cli._parse_gitlab("https://git.example.com|tom|X")): {"2026-12-19": 3},
+                    history_key(cli._parse_gitlab("https://gitlab.com|tom.boquet|X"), 1, "a"): {
+                        "2026-12-19": 5
+                    },
+                    history_key(cli._parse_gitlab("https://git.example.com|tom|X"), 2, "b"): {
+                        "2026-12-19": 3
+                    },
                 },
             }
         )
@@ -237,3 +242,31 @@ def test_upgrade_from_total_only_snapshot_keeps_the_total(
     assert days["2026-12-19"] == 8 and days["2026-12-18"] == 4
     assert snap["gitlab_by_source"] == {}
     assert snap["sources"][2]["status"] == "stale"
+
+
+def test_error_text_with_markup_brackets_still_falls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("bad thing [/code] happened", request=req)
+
+    monkeypatch.setattr(cli, "_make_client", lambda: httpx.Client(transport=httpx.MockTransport(broken)))
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    prev = tmp_path / "prev.json"
+    prev.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-12-21T00:00:00Z",
+                "start": "2025-12-22",
+                "end": "2026-12-21",
+                "sources": [],
+                "days": [{"date": "2026-12-19", "github": 2, "gitlab": 0}],
+            }
+        )
+    )
+    out = tmp_path / "c.json"
+    res = runner.invoke(
+        cli.app, ["fetch", "--out", str(out), "--today", "2026-12-22", "--previous", str(prev)]
+    )
+    assert res.exit_code == 0, res.output
+    assert json.loads(out.read_text())["sources"][0]["status"] == "stale"

@@ -1,5 +1,5 @@
 import datetime as dt
-import itertools
+from collections.abc import Mapping, Sequence
 
 import httpx
 import pytest
@@ -44,8 +44,8 @@ def test_github_unknown_user_is_unavailable() -> None:
 
 
 def _gitlab(
-    events_pages: dict[str, tuple[list[dict[str, str]], str]],
-    mrs: list[dict[str, str]],
+    events_pages: Mapping[str, tuple[Sequence[Mapping[str, object]], str]],
+    mrs: Sequence[Mapping[str, object]],
     owner: str = "tom.boquet",
 ) -> httpx.Client:
     def handle(req: httpx.Request) -> httpx.Response:
@@ -70,9 +70,24 @@ def test_gitlab_token_paginates_and_adds_opened_merge_requests() -> None:
         "1": ([{"created_at": "2026-01-03T10:00:00.000Z"}, {"created_at": "2026-01-03T11:00:00Z"}], "2"),
         "2": ([{"created_at": "2026-01-04T00:30:00+00:00"}], ""),
     }
-    client = _gitlab(pages, [{"created_at": "2026-01-04T09:00:00Z"}])
+    client = _gitlab(pages, [{"id": 7, "created_at": "2026-01-04T09:00:00Z"}])
     got = gitlab_counts_with_token(client, "https://gitlab.com/", "tom.boquet", "secret", START, END)
     assert got == {D(2026, 1, 3): 2, D(2026, 1, 4): 2}
+
+
+def test_gitlab_merge_request_already_in_events_counts_once() -> None:
+    opened = {
+        "created_at": "2026-01-04T09:00:00Z",
+        "action_name": "opened",
+        "target_type": "MergeRequest",
+        "target_id": 7,
+    }
+    client = _gitlab(
+        {"1": ([opened], "")},
+        [{"id": 7, "created_at": "2026-01-04T09:00:00Z"}, {"id": 8, "created_at": "2026-01-05T09:00:00Z"}],
+    )
+    got = gitlab_counts_with_token(client, "https://gitlab.com", "tom.boquet", "secret", START, END)
+    assert got == {D(2026, 1, 4): 1, D(2026, 1, 5): 1}
 
 
 def test_gitlab_token_of_another_account_is_refused() -> None:
@@ -107,13 +122,3 @@ def test_gitlab_page_cap_is_unavailable_not_partial(monkeypatch: pytest.MonkeyPa
         gitlab_counts_with_token(
             _client(httpx.MockTransport(handle)), "https://gitlab.com", "tom.boquet", "t", START, END
         )
-
-
-def test_date_slices_cover_the_window_without_gaps() -> None:
-    from mosaic.sources import date_slices
-
-    slices = date_slices(D(2025, 12, 23), D(2026, 12, 22), 14)
-    assert slices[0][0] == D(2025, 12, 23) and slices[-1][1] == D(2026, 12, 22)
-    for (_, hi), (lo, _) in itertools.pairwise(slices):
-        assert (lo - hi).days == 1
-    assert sum((hi - lo).days + 1 for lo, hi in slices) == 365

@@ -62,8 +62,7 @@
     return days;
   }
 
-  // Pure: level 0 for an empty day, then 1 to 4 by quartile of active days (GitHub's five-step
-  // scale), so one huge day doesn't wash out the year.
+  // Pure: 0 for an empty day, then 1 to 4 by quartile, so one huge day doesn't wash out the year.
   function levels(days) {
     const active = days.map((d) => d.total).filter((n) => n > 0).sort((a, b) => a - b);
     const q = (p) => active.length ? active[Math.min(active.length - 1, Math.floor(p * active.length))] : 0;
@@ -114,7 +113,7 @@
       c.dataset.idx = String(idx);
       c.tabIndex = -1;
       c.title = describe(d);
-      c.style.backgroundColor = rgb(colorOf(d, level, pal));
+      c.className = "l" + level(d.total);
       frag.appendChild(c);
     });
     grid.replaceChildren(frag);
@@ -268,7 +267,7 @@
   const year = $("[data-year]");
   if (year) year.textContent = String(new Date().getFullYear());
 
-  // Redraw with the other palette when the system switches between light and dark.
+  // The corner mark and favicon are canvases: redraw them when light and dark switch.
   if (window.matchMedia) {
     const scheme = window.matchMedia("(prefers-color-scheme: dark)");
     const redraw = () => { if (current) { render(current); restoreActive(); } };

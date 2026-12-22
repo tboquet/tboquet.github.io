@@ -30,18 +30,18 @@ minutes, so the profile README shows the same mosaic from a file of its own.
 | GitHub public contributions | nothing, the workflow token reads them | yes, works out of the box |
 | GitHub private contributions | secret `CONTRIBUTIONS_GITHUB_TOKEN`: a fine-grained token with no repository access; the profile must show private contributions | optional |
 | gitlab.com (`tom.boquet`) | secret `GITLAB_TOKEN`: a personal access token with `read_api`. The profile is private, so without it GitLab shows zero | yes, for GitLab |
-| A self-hosted GitLab | variables `GITLAB_WORK_URL` and `GITLAB_WORK_USER`, secret `GITLAB_WORK_TOKEN` (`read_api`) | optional |
+| A self-hosted GitLab | secrets `GITLAB_WORK_URL` and `GITLAB_WORK_TOKEN` (`read_api`), variable `GITLAB_WORK_USER` | optional |
 
 When a source fails, the snapshot keeps that source's last known counts and marks it `stale`
 instead of dropping it to zero; with several GitLab accounts, each falls back to its own counts.
 A GitLab token must belong to the configured user, or the account is skipped. A self-hosted GitLab
-appears in the public snapshot only as "self-hosted GitLab N", and error details go to the workflow
-log, not the snapshot. The last published snapshot lives on the `contributions-data` branch, written
+appears in the public snapshot only as "self-hosted GitLab N". Error details go to the workflow log,
+not the snapshot; keep `GITLAB_WORK_URL` a secret so that the log masks it. The last published snapshot lives on the `contributions-data` branch, written
 only after a deploy succeeds; its updates also keep GitHub from switching the schedule off after 60
 quiet days.
 
-GitLab's events API leaves out merge request events, so the fetcher adds the merge requests the
-user opened. Merges and approvals are still not counted, so GitLab totals run a little low.
+The fetcher also reads the merge requests the user opened, and counts each one once, whether or not
+GitLab's events list already has it.
 
 ## Working on it
 

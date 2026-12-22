@@ -6,13 +6,12 @@ from typing import Final
 import httpx
 from pydantic import BaseModel, RootModel
 
-from mosaic.calendar import count_by_day
+from mosaic.calendar import count_by_day, date_slices
 
 GITHUB_GRAPHQL: Final[str] = "https://api.github.com/graphql"
 GITLAB_PAGE_SIZE: Final[int] = 100
 GITLAB_MAX_PAGES: Final[int] = 200
-# GitLab stops paging deep offsets on large lists, so a year is read in short slices instead of
-# one long list; each slice stays far below that depth.
+# A year in one offset-paged list stops short on a busy account; short slices stay shallow.
 GITLAB_SLICE_DAYS: Final[int] = 14
 
 _CALENDAR_QUERY: Final[str] = """
@@ -63,6 +62,9 @@ class _GhResponse(BaseModel):
 
 class _GlEvent(BaseModel):
     created_at: dt.datetime
+    action_name: str | None = None
+    target_type: str | None = None
+    target_id: int | None = None
 
 
 class _GlEvents(RootModel[list[_GlEvent]]):
@@ -78,6 +80,7 @@ class _GlUser(BaseModel):
 
 
 class _GlMergeRequest(BaseModel):
+    id: int
     created_at: dt.datetime
 
 
@@ -107,15 +110,64 @@ def github_counts(
     return {d.date: d.contributionCount for w in weeks for d in w.contributionDays if start <= d.date <= end}
 
 
-def date_slices(start: dt.date, end: dt.date, days: int) -> list[tuple[dt.date, dt.date]]:
-    """[start, end] cut into consecutive inclusive slices of at most `days` days."""
-    out: list[tuple[dt.date, dt.date]] = []
-    lo = start
-    while lo <= end:
-        hi = min(end, lo + dt.timedelta(days=days - 1))
-        out.append((lo, hi))
-        lo = hi + dt.timedelta(days=1)
-    return out
+def gitlab_counts_with_token(
+    client: httpx.Client, base_url: str, username: str, token: str, start: dt.date, end: dt.date
+) -> dict[dt.date, int]:
+    """The token owner's own activity, private projects included. Only counts per day are kept.
+
+    Opened merge requests count once each, whether or not the events list already has them.
+    """
+    api = f"{base_url.rstrip('/')}/api/v4"
+    me = client.get(f"{api}/user", headers={"PRIVATE-TOKEN": token})
+    me.raise_for_status()
+    owner = _GlUser.model_validate(me.json()).username
+    if owner.lower() != username.lower():
+        raise SourceUnavailable("the token belongs to a different GitLab account")
+
+    stamps: list[dt.datetime] = []
+    opened: set[int] = set()
+    mrs_by_id: dict[int, dt.datetime] = {}
+    for lo, hi in date_slices(start, end, GITLAB_SLICE_DAYS):
+        # `after` and `before` are exclusive day bounds in the events API.
+        bounds: dict[str, str | int] = {
+            "after": (lo - dt.timedelta(days=1)).isoformat(),
+            "before": (hi + dt.timedelta(days=1)).isoformat(),
+        }
+        events = _GlEvents.model_validate(_gitlab_pages(client, f"{api}/events", bounds, token)).root
+        stamps.extend(e.created_at for e in events)
+        opened.update(
+            e.target_id
+            for e in events
+            if e.target_type == "MergeRequest" and e.action_name == "opened" and e.target_id is not None
+        )
+        mrs = _GlMergeRequests.model_validate(
+            _gitlab_pages(
+                client,
+                f"{api}/merge_requests",
+                {
+                    "scope": "created_by_me",
+                    "state": "all",
+                    "created_after": f"{lo.isoformat()}T00:00:00Z",
+                    "created_before": f"{(hi + dt.timedelta(days=1)).isoformat()}T00:00:00Z",
+                },
+                token,
+            )
+        ).root
+        mrs_by_id.update((m.id, m.created_at) for m in mrs)
+    stamps.extend(at for mr_id, at in mrs_by_id.items() if mr_id not in opened)
+    return {day: n for day, n in count_by_day(stamps).items() if start <= day <= end}
+
+
+def gitlab_counts_public(
+    client: httpx.Client, base_url: str, username: str, start: dt.date, end: dt.date
+) -> dict[dt.date, int]:
+    """The public profile calendar. A private profile answers 404."""
+    res = client.get(f"{base_url.rstrip('/')}/users/{username}/calendar.json")
+    if res.status_code == httpx.codes.NOT_FOUND:
+        raise SourceUnavailable(f"{base_url} profile {username} is private or missing; set a token")
+    res.raise_for_status()
+    calendar = _GlCalendar.model_validate(res.json()).root
+    return {day: n for day, n in calendar.items() if start <= day <= end}
 
 
 def _gitlab_pages(client: httpx.Client, url: str, params: dict[str, str | int], token: str) -> list[object]:
@@ -137,56 +189,3 @@ def _gitlab_pages(client: httpx.Client, url: str, params: dict[str, str | int], 
         if not page:
             return items
     raise SourceUnavailable(f"{url}: over {GITLAB_MAX_PAGES} pages, counts incomplete")
-
-
-def gitlab_counts_with_token(
-    client: httpx.Client, base_url: str, username: str, token: str, start: dt.date, end: dt.date
-) -> dict[dt.date, int]:
-    """The token owner's own activity, private projects included. Only counts per day are kept.
-
-    GitLab's events API leaves out merge request events, so opened merge requests are added from
-    the merge requests API. Merges and approvals by the user are still not counted.
-    """
-    api = f"{base_url.rstrip('/')}/api/v4"
-    me = client.get(f"{api}/user", headers={"PRIVATE-TOKEN": token})
-    me.raise_for_status()
-    owner = _GlUser.model_validate(me.json()).username
-    if owner.lower() != username.lower():
-        raise SourceUnavailable("the token belongs to a different GitLab account")
-
-    stamps: list[dt.datetime] = []
-    for lo, hi in date_slices(start, end, GITLAB_SLICE_DAYS):
-        # `after` and `before` are exclusive day bounds in the events API.
-        bounds: dict[str, str | int] = {
-            "after": (lo - dt.timedelta(days=1)).isoformat(),
-            "before": (hi + dt.timedelta(days=1)).isoformat(),
-        }
-        events = _GlEvents.model_validate(_gitlab_pages(client, f"{api}/events", bounds, token)).root
-        stamps.extend(e.created_at for e in events)
-        mrs = _GlMergeRequests.model_validate(
-            _gitlab_pages(
-                client,
-                f"{api}/merge_requests",
-                {
-                    "scope": "created_by_me",
-                    "state": "all",
-                    "created_after": f"{lo.isoformat()}T00:00:00Z",
-                    "created_before": f"{(hi + dt.timedelta(days=1)).isoformat()}T00:00:00Z",
-                },
-                token,
-            )
-        ).root
-        stamps.extend(m.created_at for m in mrs)
-    return {day: n for day, n in count_by_day(stamps).items() if start <= day <= end}
-
-
-def gitlab_counts_public(
-    client: httpx.Client, base_url: str, username: str, start: dt.date, end: dt.date
-) -> dict[dt.date, int]:
-    """The public profile calendar. A private profile answers 404."""
-    res = client.get(f"{base_url.rstrip('/')}/users/{username}/calendar.json")
-    if res.status_code == httpx.codes.NOT_FOUND:
-        raise SourceUnavailable(f"{base_url} profile {username} is private or missing; set a token")
-    res.raise_for_status()
-    calendar = _GlCalendar.model_validate(res.json()).root
-    return {day: n for day, n in calendar.items() if start <= day <= end}

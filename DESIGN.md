@@ -15,8 +15,8 @@ ten seconds gets role, scale and results; a search engine gets the same in plain
   the favicon are redrawn from its last seven weeks on every refresh: the page's logo is its own
   data, which is the recursive part.
 - **GitHub's greens, GitLab's layout.** The mosaic uses GitHub's contribution colours so it sits
-  well next to GitHub's own calendar, with GitLab's month and weekday labels. The greens appear
-  nowhere else, except the small square on section labels.
+  well next to GitHub's own calendar, with GitLab's month and weekday labels. Elsewhere the greens
+  mark only the small square on section labels and the highlight in the principles line.
 - **Restraint in motion.** Only a hover on a day moves, and it stops under reduced motion.
 
 ## What the research said

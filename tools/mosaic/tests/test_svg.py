@@ -6,7 +6,7 @@ from typer.testing import CliRunner
 
 from mosaic import cli
 from mosaic.calendar import merge
-from mosaic.svg import AUTO_STYLE, SCALES, level, render
+from mosaic.svg import SCALES, auto_style, level, render
 
 D = dt.date
 NS = "{http://www.w3.org/2000/svg}"
@@ -46,7 +46,7 @@ def test_auto_theme_uses_classes_and_one_known_stylesheet() -> None:
     svg = render(days, "auto")
     root = ET.fromstring(svg)
     style = root.find(f"{NS}style")
-    assert style is not None and style.text == AUTO_STYLE
+    assert style is not None and style.text == auto_style()
     assert all(
         r.get("class", "").startswith("l") and r.get("fill") is None for r in root.findall(f"{NS}rect")
     )
@@ -64,3 +64,12 @@ def test_svg_command_writes_all_themes(tmp_path: Path) -> None:
     assert res.exit_code == 0, res.output
     for name in ("mosaic.svg", "mosaic-dark.svg", "mosaic-auto.svg"):
         assert (tmp_path / "out" / name).is_file()
+
+
+def test_auto_stylesheet_is_the_one_the_profile_checker_accepts() -> None:
+    # tboquet/tboquet/.github/scripts/check_svg.py holds this same text; change both together.
+    assert auto_style() == (
+        ".l0{fill:#ebedf0}.l1{fill:#9be9a8}.l2{fill:#40c463}.l3{fill:#30a14e}.l4{fill:#216e39}.t{fill:#57606a}"
+        "@media (prefers-color-scheme: dark){"
+        ".l0{fill:#161b22}.l1{fill:#0e4429}.l2{fill:#006d32}.l3{fill:#26a641}.l4{fill:#39d353}.t{fill:#8b949e}}"
+    )

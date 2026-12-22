@@ -29,6 +29,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Fetch contributions
         working-directory: tools/mosaic
+        shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.CONTRIBUTIONS_GITHUB_TOKEN || github.token }}
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
@@ -44,6 +45,7 @@ jobs:
           PY
           uv run --frozen mosaic coverage "$RUNNER_TEMP/c.json" --github-actions
       - name: Coverage of the published snapshot, for comparison
+        shell: bash # -o pipefail, so a failing command before sed fails the step
         run: |
           git fetch --depth=1 origin contributions-data
           git show FETCH_HEAD:contributions.json > "$RUNNER_TEMP/live.json"

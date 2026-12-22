@@ -16,6 +16,17 @@ def window(today: dt.date) -> tuple[dt.date, dt.date]:
     return today - dt.timedelta(days=WINDOW_DAYS - 1), today
 
 
+def date_slices(start: dt.date, end: dt.date, days: int) -> list[tuple[dt.date, dt.date]]:
+    """[start, end] cut into consecutive inclusive slices of at most `days` days."""
+    out: list[tuple[dt.date, dt.date]] = []
+    lo = start
+    while lo <= end:
+        hi = min(end, lo + dt.timedelta(days=days - 1))
+        out.append((lo, hi))
+        lo = hi + dt.timedelta(days=1)
+    return out
+
+
 def count_by_day(timestamps: Iterable[dt.datetime]) -> Counter[dt.date]:
     """Bucket event timestamps into UTC calendar days."""
     return Counter(ts.astimezone(dt.UTC).date() for ts in timestamps)
@@ -35,6 +46,32 @@ def previous_gitlab_part(previous: Snapshot | None, key: str, only_account: bool
     if key in previous.gitlab_by_source:
         return dict(previous.gitlab_by_source[key])
     return previous_counts(previous, "gitlab") if only_account else {}
+
+
+def gitlab_totals(
+    parts: Mapping[str, Counts], previous: Snapshot | None, failed: bool, start: dt.date, end: dt.date
+) -> tuple[dict[dt.date, int], dict[str, dict[dt.date, int]]]:
+    """GitLab's daily totals and the per-account history to publish with them.
+
+    An older snapshot has only a GitLab total. While any account fails, that total stays as a floor,
+    and per-account history starts once every account answers.
+    """
+    totals = sum_counts(parts.values())
+    history = {
+        key: nonzero({d: n for d, n in part.items() if start <= d <= end}) for key, part in parts.items()
+    }
+    if failed and len(parts) > 1 and previous is not None and not previous.gitlab_by_source:
+        return with_fallback(totals, previous_counts(previous, "gitlab"), complete=False), {}
+    return totals, history
+
+
+def monthly_totals(days: Iterable[Day]) -> dict[str, tuple[int, int]]:
+    """GitHub and GitLab totals per month, keyed YYYY-MM, in date order."""
+    months: dict[str, tuple[int, int]] = {}
+    for d in days:
+        gh, gl = months.get(d.date.strftime("%Y-%m"), (0, 0))
+        months[d.date.strftime("%Y-%m")] = (gh + d.github, gl + d.gitlab)
+    return months
 
 
 def nonzero(counts: Counts) -> dict[dt.date, int]:

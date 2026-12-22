@@ -10,9 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # push the snapshot to the contributions-data branch
-  pages: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: pages
@@ -21,6 +19,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write # configure-pages reads the Pages settings
     outputs:
       deploy: ${{ steps.decide.outputs.deploy }}
       changed: ${{ steps.decide.outputs.changed }}
@@ -44,7 +45,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.CONTRIBUTIONS_GITHUB_TOKEN || github.token }}
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
           GITLAB_WORK_TOKEN: ${{ secrets.GITLAB_WORK_TOKEN }}
-          GITLAB_WORK_URL: ${{ vars.GITLAB_WORK_URL }}
+          GITLAB_WORK_URL: ${{ secrets.GITLAB_WORK_URL }}
           GITLAB_WORK_USER: ${{ vars.GITLAB_WORK_USER }}
         run: |
           args=(
@@ -83,7 +84,7 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html 404.html robots.txt sitemap.xml .nojekyll assets data _site/
-          # The GitHub profile README (tboquet/tboquet) embeds these two images.
+          # tboquet/tboquet copies mosaic-auto.svg into its profile README.
           (cd tools/mosaic && uv run --frozen mosaic svg "$GITHUB_WORKSPACE/data/contributions.json" --out-dir "$GITHUB_WORKSPACE/_site")
 
       - uses: actions/configure-pages@v5
@@ -98,6 +99,9 @@ jobs:
     needs: build
     if: needs.build.outputs.deploy == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -105,13 +109,13 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
-  # Records the snapshot as the new baseline only once it is live, so a failed deploy is retried
-  # on the next run instead of being skipped as "unchanged". Its pushes also count as repository
-  # activity, which stops GitHub from switching the schedule off after 60 quiet days.
+  # Saves the baseline only once live, so a failed deploy retries instead of reading as unchanged.
   save:
     needs: [build, deploy]
     if: needs.build.outputs.changed == 'true' && needs.deploy.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # pushes to the contributions-data branch
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

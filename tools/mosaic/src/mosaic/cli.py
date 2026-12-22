@@ -4,12 +4,10 @@ Shell completion: `mosaic --install-completion`.
 """
 
 import datetime as dt
-import hashlib
 import json
 import os
 from pathlib import Path
 from typing import Annotated, Final
-from urllib.parse import urlparse
 
 import httpx
 import pydantic
@@ -17,13 +15,14 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from mosaic.accounts import history_key, public_label
 from mosaic.calendar import (
+    gitlab_totals,
     merge,
-    nonzero,
+    monthly_totals,
     previous_counts,
     previous_gitlab_part,
     same_days,
-    sum_counts,
     window,
     with_fallback,
 )
@@ -43,46 +42,7 @@ HTTP_TIMEOUT_S: Final[float] = 20.0
 FETCH_ERRORS: Final = (httpx.HTTPError, SourceUnavailable, pydantic.ValidationError, json.JSONDecodeError)
 
 
-def _make_client() -> httpx.Client:
-    return httpx.Client(timeout=HTTP_TIMEOUT_S, follow_redirects=True)
-
-
-def _parse_gitlab(spec: str) -> GitLabTarget:
-    parts = spec.split("|")
-    if len(parts) != 3 or not all(parts):
-        raise typer.BadParameter(
-            "expected URL|USERNAME|TOKEN_ENV, e.g. https://gitlab.com|tom.boquet|GITLAB_TOKEN"
-        )
-    return GitLabTarget(base_url=parts[0], username=parts[1], token_env=parts[2])
-
-
-def _public_label(target: GitLabTarget, index: int) -> str:
-    """Public name for an account: gitlab.com is named, a self-hosted instance stays anonymous."""
-    if urlparse(target.base_url).hostname == "gitlab.com":
-        return f"gitlab.com/{target.username}"
-    return f"self-hosted GitLab {index}"
-
-
-def _history_key(target: GitLabTarget) -> str:
-    """Stable, non-identifying key for an account's fallback history, independent of argument order."""
-    host = urlparse(target.base_url).hostname or target.base_url
-    return hashlib.sha256(f"{host}|{target.username.lower()}".encode()).hexdigest()[:16]
-
-
-def _failed(name: str, label: str, exc: Exception, has_history: bool) -> SourceReport:
-    # Error text can name hosts or URLs, so it goes to the workflow log, not into the public snapshot.
-    console.print(f"[yellow]{label}: {exc}[/yellow]")
-    if has_history:
-        return SourceReport(name=name, account=label, status="stale", detail="fetch failed; last counts kept")
-    return SourceReport(name=name, account=label, status="unavailable", detail="fetch failed")
-
-
-def _load(path: Path | None) -> Snapshot | None:
-    if path is None or not path.is_file() or path.stat().st_size == 0:
-        return None
-    return Snapshot.model_validate_json(path.read_text())
-
-
+# Referenced by fetch's signature, so it must be defined first.
 def _complete_gitlab_names(incomplete: str) -> list[str]:
     return [s for s in ("https://gitlab.com|tom.boquet|GITLAB_TOKEN",) if s.startswith(incomplete)]
 
@@ -126,13 +86,13 @@ def fetch(
         except FETCH_ERRORS as exc:
             reports.append(_failed("github", github_user, exc, has_history=prev is not None))
 
-        gl_parts: dict[str, dict[dt.date, int]] = {}  # keyed by _history_key
+        gl_parts: dict[str, dict[dt.date, int]] = {}  # keyed by history_key
         gl_failed = False
         for index, t in enumerate(targets, start=1):
-            label = _public_label(t, index)
-            key = _history_key(t)
-            last = previous_gitlab_part(prev, key, only_account=len(targets) == 1)
+            label = public_label(t, index)
             gl_token = os.environ.get(t.token_env, "")
+            key = history_key(t, index, gl_token)
+            last = previous_gitlab_part(prev, key, only_account=len(targets) == 1)
             try:
                 if gl_token:
                     part = gitlab_counts_with_token(client, t.base_url, t.username, gl_token, start, end)
@@ -149,15 +109,7 @@ def fetch(
                 reports.append(_failed("gitlab", label, exc, has_history=bool(last) or legacy))
 
     github = with_fallback(gh, previous_counts(prev, "github"), complete=gh_ok)
-    gitlab_counts = sum_counts(gl_parts.values())
-    history = {
-        key: nonzero({d: n for d, n in part.items() if start <= d <= end}) for key, part in gl_parts.items()
-    }
-    if gl_failed and len(targets) > 1 and prev is not None and not prev.gitlab_by_source:
-        # Upgrading from a snapshot with only a GitLab total: keep that total as a floor, and start
-        # per-account history only once every account has answered.
-        gitlab_counts = with_fallback(gitlab_counts, previous_counts(prev, "gitlab"), complete=False)
-        history = {}
+    gitlab_counts, history = gitlab_totals(gl_parts, prev, gl_failed, start, end)
     snapshot = Snapshot(
         generated_at=now.replace(microsecond=0),
         start=start,
@@ -242,21 +194,47 @@ def coverage(
     if snap is None:
         raise typer.BadParameter(f"{path} is empty")
     table = Table("month", "GitHub", "GitLab")
-    months: dict[str, list[int]] = {}
-    for d in snap.days:
-        row = months.setdefault(d.date.strftime("%Y-%m"), [0, 0])
-        row[0] += d.github
-        row[1] += d.gitlab
+    months = monthly_totals(snap.days)
     for month, (gh, gl) in months.items():
         table.add_row(month, str(gh), str(gl))
     Console().print(table)
-    for source in ("github", "gitlab"):
-        active = [d.date for d in snap.days if getattr(d, source)]
+    columns = (
+        ("github", [d.date for d in snap.days if d.github], {m: gh for m, (gh, _) in months.items()}),
+        ("gitlab", [d.date for d in snap.days if d.gitlab], {m: gl for m, (_, gl) in months.items()}),
+    )
+    for source, active, per_month in columns:
         span = f"{active[0]} to {active[-1]}, {len(active)} active days" if active else "no activity"
         typer.echo(f"{source}: {span}")
         if github_actions:
-            per_month = ", ".join(f"{m[2:]}={v[0 if source == 'github' else 1]}" for m, v in months.items())
-            typer.echo(f"::notice title={source} coverage::{span}. {per_month}")
+            listed = ", ".join(f"{m[2:]}={n}" for m, n in per_month.items())
+            typer.echo(f"::notice title={source} coverage::{span}. {listed}")
+
+
+def _make_client() -> httpx.Client:
+    return httpx.Client(timeout=HTTP_TIMEOUT_S, follow_redirects=True)
+
+
+def _parse_gitlab(spec: str) -> GitLabTarget:
+    parts = spec.split("|")
+    if len(parts) != 3 or not all(parts):
+        raise typer.BadParameter(
+            "expected URL|USERNAME|TOKEN_ENV, e.g. https://gitlab.com|tom.boquet|GITLAB_TOKEN"
+        )
+    return GitLabTarget(base_url=parts[0], username=parts[1], token_env=parts[2])
+
+
+def _failed(name: str, label: str, exc: Exception, has_history: bool) -> SourceReport:
+    # Error text can name hosts, so it stays out of the snapshot; markup=False prints it verbatim.
+    console.print(f"{label}: {exc}", style="yellow", markup=False)
+    if has_history:
+        return SourceReport(name=name, account=label, status="stale", detail="fetch failed; last counts kept")
+    return SourceReport(name=name, account=label, status="unavailable", detail="fetch failed")
+
+
+def _load(path: Path | None) -> Snapshot | None:
+    if path is None or not path.is_file() or path.stat().st_size == 0:
+        return None
+    return Snapshot.model_validate_json(path.read_text())
 
 
 def _print_reports(reports: list[SourceReport]) -> None:
