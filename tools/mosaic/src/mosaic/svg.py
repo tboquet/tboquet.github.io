@@ -18,7 +18,7 @@ PALETTES: Final[dict[Theme, dict[str, Rgb]]] = {
     "light": {"gh": (43, 89, 195), "gl": (226, 85, 44), "empty": (230, 228, 220), "ink": (85, 84, 79)},
     "dark": {"gh": (111, 149, 240), "gl": (240, 120, 79), "empty": (29, 29, 27), "ink": (163, 161, 153)},
     # Reads on both light and dark backgrounds: strength is opacity, not a blend with the page colour.
-    "auto": {"gh": (72, 118, 222), "gl": (234, 104, 60), "empty": (128, 128, 128), "ink": (139, 148, 158)},
+    "auto": {"gh": (72, 118, 222), "gl": (234, 104, 60), "empty": (128, 128, 128), "ink": (128, 128, 128)},
 }
 AUTO_EMPTY_OPACITY: Final[float] = 0.2
 
@@ -79,16 +79,21 @@ def render(days: Sequence[Day], theme: Theme) -> str:
             f"<title>{title}</title></rect>"
         )
     total = sum(d.github + d.gitlab for d in days)
-    ink = pal["ink"]
     caption = f"{total:,} contributions in the last year · GitHub and GitLab"
-    height = grid_h + CAPTION_H
+    # No grey works on both GitHub themes at text contrast, so the theme-neutral image has no
+    # caption line; the README carries the words and the image keeps them as its accessible name.
+    show_caption = theme != "auto"
+    height = grid_h + (CAPTION_H if show_caption else 0)
+    text = (
+        f'<text x="{MARGIN}" y="{grid_h + 15}" fill="rgb{pal["ink"]}" '
+        'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">'
+        f"{caption}</text>"
+        if show_caption
+        else ""
+    )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}" '
         f'role="img" aria-label="{caption}">'
-        f"<title>{caption}</title>"
-        + "".join(rects)
-        + f'<text x="{MARGIN}" y="{grid_h + 15}" fill="rgb{ink}" '
-        'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">'
-        f"{caption}</text></svg>\n"
+        f"<title>{caption}</title>" + "".join(rects) + text + "</svg>\n"
     )

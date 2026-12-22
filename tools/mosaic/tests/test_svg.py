@@ -53,3 +53,4 @@ def test_auto_theme_uses_opacity_and_has_no_scripts_or_links() -> None:
     assert rects[1].get("fill-opacity") == "0.2"
     for banned in ("<script", "href", "<foreignObject", "<image", "url("):
         assert banned not in svg
+    assert ET.fromstring(svg).find(f"{NS}text") is None  # no caption: no grey reads on both themes

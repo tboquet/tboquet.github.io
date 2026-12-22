@@ -265,7 +265,10 @@
 
   // Redraw with the other palette when the system switches between light and dark.
   if (window.matchMedia) {
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (current) render(current); });
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const redraw = () => { if (current) render(current); };
+    if (scheme.addEventListener) scheme.addEventListener("change", redraw);
+    else if (scheme.addListener) scheme.addListener(redraw); // Safari 13 and older webviews
   }
 
   load();
