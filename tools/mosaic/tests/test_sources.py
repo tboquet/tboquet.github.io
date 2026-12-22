@@ -1,0 +1,72 @@
+import datetime as dt
+
+import httpx
+import pytest
+
+from mosaic.sources import (
+    SourceUnavailable,
+    github_counts,
+    gitlab_counts_public,
+    gitlab_counts_with_token,
+)
+
+D = dt.date
+START, END = D(2026, 1, 1), D(2026, 1, 31)
+
+
+def _client(handler: httpx.MockTransport) -> httpx.Client:
+    return httpx.Client(transport=handler)
+
+
+def test_github_counts_reads_the_calendar_and_clips_the_window() -> None:
+    def handle(req: httpx.Request) -> httpx.Response:
+        assert req.headers["Authorization"] == "Bearer t"
+        days = [
+            {"date": "2025-12-31", "contributionCount": 9},
+            {"date": "2026-01-05", "contributionCount": 2},
+        ]
+        week = {"contributionDays": days}
+        cal = {"contributionCalendar": {"weeks": [week]}}
+        return httpx.Response(200, json={"data": {"user": {"contributionsCollection": cal}}})
+
+    assert github_counts(_client(httpx.MockTransport(handle)), "tboquet", "t", START, END) == {
+        D(2026, 1, 5): 2
+    }
+
+
+def test_github_unknown_user_is_unavailable() -> None:
+    def handle(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": {"user": None}, "errors": [{"message": "not found"}]})
+
+    with pytest.raises(SourceUnavailable):
+        github_counts(_client(httpx.MockTransport(handle)), "nobody", "t", START, END)
+
+
+def test_gitlab_token_paginates_and_counts_per_day() -> None:
+    pages = {
+        "1": ([{"created_at": "2026-01-03T10:00:00.000Z"}, {"created_at": "2026-01-03T11:00:00Z"}], "2"),
+        "2": ([{"created_at": "2026-01-04T00:30:00+00:00"}], ""),
+    }
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        assert req.headers["PRIVATE-TOKEN"] == "secret"
+        assert req.url.params["after"] == "2025-12-31"
+        events, nxt = pages[req.url.params["page"]]
+        return httpx.Response(200, json=events, headers={"x-next-page": nxt})
+
+    got = gitlab_counts_with_token(
+        _client(httpx.MockTransport(handle)), "https://gitlab.com/", "secret", START, END
+    )
+    assert got == {D(2026, 1, 3): 2, D(2026, 1, 4): 1}
+
+
+def test_gitlab_private_profile_is_unavailable() -> None:
+    transport = httpx.MockTransport(lambda req: httpx.Response(404))
+    with pytest.raises(SourceUnavailable):
+        gitlab_counts_public(_client(transport), "https://gitlab.com", "tom.boquet", START, END)
+
+
+def test_gitlab_public_calendar() -> None:
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, json={"2026-01-02": 4, "2024-01-01": 1}))
+    got = gitlab_counts_public(_client(transport), "https://gitlab.com", "someone", START, END)
+    assert got == {D(2026, 1, 2): 4}
