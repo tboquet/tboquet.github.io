@@ -4,6 +4,7 @@ Shell completion: `mosaic --install-completion`.
 """
 
 import datetime as dt
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -60,6 +61,12 @@ def _public_label(target: GitLabTarget, index: int) -> str:
     if urlparse(target.base_url).hostname == "gitlab.com":
         return f"gitlab.com/{target.username}"
     return f"self-hosted GitLab {index}"
+
+
+def _history_key(target: GitLabTarget) -> str:
+    """Stable, non-identifying key for an account's fallback history, independent of argument order."""
+    host = urlparse(target.base_url).hostname or target.base_url
+    return hashlib.sha256(f"{host}|{target.username.lower()}".encode()).hexdigest()[:16]
 
 
 def _failed(name: str, label: str, exc: Exception, has_history: bool) -> SourceReport:
@@ -119,34 +126,45 @@ def fetch(
         except FETCH_ERRORS as exc:
             reports.append(_failed("github", github_user, exc, has_history=prev is not None))
 
-        gl_parts: dict[str, dict[dt.date, int]] = {}
+        gl_parts: dict[str, dict[dt.date, int]] = {}  # keyed by _history_key
+        gl_failed = False
         for index, t in enumerate(targets, start=1):
             label = _public_label(t, index)
-            last = previous_gitlab_part(prev, label, only_account=len(targets) == 1)
+            key = _history_key(t)
+            last = previous_gitlab_part(prev, key, only_account=len(targets) == 1)
             gl_token = os.environ.get(t.token_env, "")
             try:
                 if gl_token:
                     part = gitlab_counts_with_token(client, t.base_url, t.username, gl_token, start, end)
                 else:
                     part = gitlab_counts_public(client, t.base_url, t.username, start, end)
-                gl_parts[label] = part
+                gl_parts[key] = part
                 reports.append(SourceReport(name="gitlab", account=label, status="ok", detail="fetched"))
             except FETCH_ERRORS as exc:
-                gl_parts[label] = last
-                reports.append(_failed("gitlab", label, exc, has_history=bool(last)))
+                gl_failed = True
+                gl_parts[key] = last
+                legacy = (
+                    prev is not None and not prev.gitlab_by_source and bool(previous_counts(prev, "gitlab"))
+                )
+                reports.append(_failed("gitlab", label, exc, has_history=bool(last) or legacy))
 
     github = with_fallback(gh, previous_counts(prev, "github"), complete=gh_ok)
     gitlab_counts = sum_counts(gl_parts.values())
+    history = {
+        key: nonzero({d: n for d, n in part.items() if start <= d <= end}) for key, part in gl_parts.items()
+    }
+    if gl_failed and len(targets) > 1 and prev is not None and not prev.gitlab_by_source:
+        # Upgrading from a snapshot with only a GitLab total: keep that total as a floor, and start
+        # per-account history only once every account has answered.
+        gitlab_counts = with_fallback(gitlab_counts, previous_counts(prev, "gitlab"), complete=False)
+        history = {}
     snapshot = Snapshot(
         generated_at=now.replace(microsecond=0),
         start=start,
         end=end,
         sources=reports,
         days=merge(github, gitlab_counts, start, end),
-        gitlab_by_source={
-            label: nonzero({d: n for d, n in part.items() if start <= d <= end})
-            for label, part in gl_parts.items()
-        },
+        gitlab_by_source=history,
     )
     if not any(r.status == "ok" for r in reports) and prev is None:
         _print_reports(reports)
@@ -167,7 +185,7 @@ def changed(
     current: Annotated[Path, typer.Argument(help="Snapshot just written.", exists=True, dir_okay=False)],
     previous: Annotated[Path | None, typer.Argument(help="Snapshot currently deployed.")] = None,
 ) -> None:
-    """Print `true` when the day counts differ from the previous snapshot, else `false`."""
+    """Print `true` when counts or source statuses differ from the previous snapshot, else `false`."""
     cur = _load(current)
     if cur is None:
         raise typer.BadParameter(f"{current} is empty")

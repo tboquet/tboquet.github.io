@@ -131,8 +131,8 @@ def test_failed_account_keeps_its_own_counts_and_stays_anonymous(
                 "sources": [],
                 "days": [{"date": "2026-12-19", "github": 0, "gitlab": 8}],
                 "gitlab_by_source": {
-                    "gitlab.com/tom.boquet": {"2026-12-19": 5},
-                    "self-hosted GitLab 2": {"2026-12-19": 3},
+                    cli._history_key(cli._parse_gitlab("https://gitlab.com|tom.boquet|X")): {"2026-12-19": 5},
+                    cli._history_key(cli._parse_gitlab("https://git.example.com|tom|X")): {"2026-12-19": 3},
                 },
             }
         )
@@ -190,3 +190,48 @@ def test_non_json_answer_falls_back_instead_of_aborting(
     )
     assert res.exit_code == 0, res.output
     assert [s["status"] for s in json.loads(out.read_text())["sources"]] == ["ok", "unavailable"]
+
+
+def test_upgrade_from_total_only_snapshot_keeps_the_total(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        cli, "_make_client", lambda: httpx.Client(transport=httpx.MockTransport(_two_gitlabs))
+    )
+    for name in ("GITHUB_TOKEN", "GITLAB_TOKEN", "WORK_TOKEN"):
+        monkeypatch.setenv(name, "t")
+    prev = tmp_path / "prev.json"
+    prev.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-12-21T00:00:00Z",
+                "start": "2025-12-22",
+                "end": "2026-12-21",
+                "sources": [],
+                "days": [
+                    {"date": "2026-12-19", "github": 0, "gitlab": 8},
+                    {"date": "2026-12-18", "github": 0, "gitlab": 4},
+                ],
+            }
+        )
+    )
+    out = tmp_path / "c.json"
+    args = [
+        "fetch",
+        "--out",
+        str(out),
+        "--today",
+        "2026-12-22",
+        "--previous",
+        str(prev),
+        "--gitlab",
+        "https://gitlab.com|tom.boquet|GITLAB_TOKEN",
+        "--gitlab",
+        "https://git.example.com|tom|WORK_TOKEN",
+    ]
+    assert runner.invoke(cli.app, args).exit_code == 0
+    snap = json.loads(out.read_text())
+    days = {d["date"]: d["gitlab"] for d in snap["days"]}
+    assert days["2026-12-19"] == 8 and days["2026-12-18"] == 4
+    assert snap["gitlab_by_source"] == {}
+    assert snap["sources"][2]["status"] == "stale"

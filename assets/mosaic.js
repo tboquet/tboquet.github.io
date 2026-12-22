@@ -225,14 +225,16 @@
     freshness(lastSnapshot, live.status === "fulfilled");
   }
 
-  // The selected day is kept by index, so it survives the cells being rebuilt on refresh.
-  let activeIdx = -1;
+  // The selected day is kept by date, so it survives refreshes, theme redraws and the window
+  // moving forward at midnight.
+  let activeDate = null;
   const cellAt = (idx) => grid.querySelector(`i[data-idx="${idx}"]`);
+  const indexOfDate = (date) => (current ? current.findIndex((d) => d.date === date) : -1);
   function show(idx, scroll) {
     if (!current || idx < 0 || idx >= current.length) return;
-    const prev = activeIdx >= 0 && cellAt(activeIdx);
+    const prev = grid.querySelector("i.is-active");
     if (prev) prev.classList.remove("is-active");
-    activeIdx = idx;
+    activeDate = current[idx].date;
     const cell = cellAt(idx);
     if (!cell) return;
     cell.classList.add("is-active");
@@ -240,8 +242,10 @@
     if (scroll) cell.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   function restoreActive() {
-    if (activeIdx >= 0) show(Math.min(activeIdx, current.length - 1), false);
-    else if (document.activeElement === grid) show(current.length - 1, true);
+    const idx = activeDate ? indexOfDate(activeDate) : -1;
+    if (idx >= 0) show(idx, false);
+    else if (activeDate) { activeDate = null; readout.textContent = "Hover or tap a day."; }
+    if (!activeDate && document.activeElement === grid) show(current.length - 1, true);
   }
   const idxOf = (target) => {
     const cell = target && target.closest ? target.closest("i[data-idx]") : null;
@@ -250,13 +254,14 @@
   grid.addEventListener("pointerover", (e) => show(idxOf(e.target), false));
   grid.addEventListener("click", (e) => show(idxOf(e.target), false));
   grid.tabIndex = 0;
-  grid.addEventListener("focus", () => { if (activeIdx < 0 && current) show(current.length - 1, true); });
+  grid.addEventListener("focus", () => { if (!activeDate && current) show(current.length - 1, true); });
   grid.addEventListener("keydown", (e) => {
     if (!current) return;
     const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[e.key];
     if (!step) return;
     e.preventDefault();
-    const from = activeIdx < 0 ? current.length - 1 : activeIdx;
+    const at = activeDate ? indexOfDate(activeDate) : -1;
+    const from = at < 0 ? current.length - 1 : at;
     show(Math.min(current.length - 1, Math.max(0, from + step)), true);
   });
 
@@ -266,7 +271,7 @@
   // Redraw with the other palette when the system switches between light and dark.
   if (window.matchMedia) {
     const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-    const redraw = () => { if (current) render(current); };
+    const redraw = () => { if (current) { render(current); restoreActive(); } };
     if (scheme.addEventListener) scheme.addEventListener("change", redraw);
     else if (scheme.addListener) scheme.addListener(redraw); // Safari 13 and older webviews
   }

@@ -39,8 +39,8 @@ class Snapshot(BaseModel):
     end: dt.date
     sources: list[SourceReport]
     days: list[Day]
-    # Each GitLab account's own counts (nonzero days only), keyed by its public label, so a failed
-    # account can fall back to its own last counts when there are several.
+    # Each GitLab account's own counts (nonzero days only), keyed by a hash of host and username, so a
+    # failed account falls back to its own last counts whatever order the accounts are given in.
     gitlab_by_source: dict[str, dict[dt.date, int]] = Field(default_factory=dict)
 
 

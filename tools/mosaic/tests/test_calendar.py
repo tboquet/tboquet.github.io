@@ -1,7 +1,7 @@
 import datetime as dt
 
 from mosaic.calendar import count_by_day, merge, same_days, sum_counts, window, with_fallback
-from mosaic.models import Snapshot
+from mosaic.models import Snapshot, SourceReport
 
 D = dt.date
 
@@ -52,7 +52,11 @@ def _snap(n: int) -> Snapshot:
     )
 
 
-def test_same_days_ignores_generation_time() -> None:
+def test_same_days_ignores_generation_time_but_not_source_status() -> None:
     assert same_days(_snap(1), _snap(1))
     assert not same_days(_snap(1), _snap(2))
     assert not same_days(None, _snap(1))
+    stale = _snap(1).model_copy(
+        update={"sources": [SourceReport(name="gitlab", account="a", status="stale", detail="")]}
+    )
+    assert not same_days(_snap(1), stale)
