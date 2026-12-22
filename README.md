@@ -5,8 +5,9 @@ The personal page of [tboquet](https://github.com/tboquet), served by GitHub Pag
 
 ## The contribution mosaic
 
-The activity section shows one mosaic for GitHub and GitLab together. Each square is a day: its
-strength is the day's total, and its hue shows the mix, blue for GitHub and orange for GitLab.
+The activity section shows one mosaic for GitHub and GitLab together, laid out like GitLab's
+profile calendar and coloured with GitHub's five-step green scale. Each square is a day; its shade
+is the day's GitHub + GitLab total, by quartile of active days.
 
 Freshness comes from two places:
 
@@ -18,7 +19,7 @@ Freshness comes from two places:
   for today's counts. It reloads both on page load and every 10 minutes while the tab is visible.
 
 The same run also draws `mosaic.svg`, `mosaic-dark.svg` and `mosaic-auto.svg` at the site root.
-`mosaic-auto.svg` uses opacity instead of a page colour, so it reads on light and dark GitHub themes.
+`mosaic-auto.svg` switches between GitHub's light and dark greens with the viewer's colour scheme.
 A workflow in [tboquet/tboquet](https://github.com/tboquet/tboquet) copies it into that repo every 30
 minutes, so the profile README shows the same mosaic from a file of its own.
 

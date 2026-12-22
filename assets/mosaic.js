@@ -62,12 +62,13 @@
     return days;
   }
 
-  // Pure: intensity buckets from quartiles of active days, so one huge day doesn't wash out the year.
+  // Pure: level 0 for an empty day, then 1 to 4 by quartile of active days (GitHub's five-step
+  // scale), so one huge day doesn't wash out the year.
   function levels(days) {
     const active = days.map((d) => d.total).filter((n) => n > 0).sort((a, b) => a - b);
     const q = (p) => active.length ? active[Math.min(active.length - 1, Math.floor(p * active.length))] : 0;
     const cuts = [q(0.25), q(0.5), q(0.75)];
-    return (n) => (n <= 0 ? 0 : n <= cuts[0] ? 0.32 : n <= cuts[1] ? 0.52 : n <= cuts[2] ? 0.74 : 1);
+    return (n) => (n <= 0 ? 0 : n <= cuts[0] ? 1 : n <= cuts[1] ? 2 : n <= cuts[2] ? 3 : 4);
   }
 
   function summarize(days) {
@@ -90,9 +91,9 @@
 
   function palette() {
     const css = getComputedStyle(document.documentElement);
-    return { gh: hexToRgb(css.getPropertyValue("--gh")), gl: hexToRgb(css.getPropertyValue("--gl")), empty: hexToRgb(css.getPropertyValue("--empty")) };
+    return [0, 1, 2, 3, 4].map((i) => hexToRgb(css.getPropertyValue("--l" + i)));
   }
-  const colorOf = (d, level, pal) => d.total === 0 ? pal.empty : mixRgb(pal.empty, mixRgb(pal.gh, pal.gl, d.gitlab / d.total), level(d.total));
+  const colorOf = (d, level, pal) => pal[level(d.total)];
   const rgb = (c) => "rgb(" + c.join(",") + ")";
 
   function render(days) {
@@ -139,7 +140,7 @@
     months.replaceChildren(mfrag);
 
     // On narrow screens the year scrolls sideways; start on the most recent weeks.
-    const frame = grid.parentElement;
+    const frame = grid.closest(".mosaic__frame");
     if (frame && frame.scrollWidth > frame.clientWidth) frame.scrollLeft = frame.scrollWidth;
 
     const s = summarize(days);
@@ -162,7 +163,6 @@
     const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
-  const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
   function paintMark(days, level, pal) {
     const tail = days.slice(-49);
@@ -170,7 +170,7 @@
     const icon = document.createElement("canvas");
     icon.width = icon.height = 32;
     const ictx = icon.getContext("2d");
-    ictx.fillStyle = rgb(pal.empty);
+    ictx.fillStyle = rgb(pal[0]);
     ictx.fillRect(0, 0, 32, 32);
     const mctx = mark && mark.getContext("2d");
     tail.forEach((d, i) => {

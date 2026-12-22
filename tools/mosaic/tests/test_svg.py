@@ -6,33 +6,55 @@ from typer.testing import CliRunner
 
 from mosaic import cli
 from mosaic.calendar import merge
-from mosaic.svg import render
+from mosaic.svg import AUTO_STYLE, SCALES, level, render
 
 D = dt.date
 NS = "{http://www.w3.org/2000/svg}"
 
 
-def test_render_draws_one_square_per_day_with_mixed_hue() -> None:
-    days = merge({D(2026, 1, 4): 2, D(2026, 1, 5): 1}, {D(2026, 1, 5): 1}, D(2026, 1, 4), D(2026, 1, 10))
-    root = ET.fromstring(render(days, "light"))
-    rects = root.findall(f"{NS}rect")
-    assert len(rects) == 7
-    fills = [r.get("fill") for r in rects]
-    rgb = [tuple(int(v) for v in (f or "").removeprefix("rgb(").removesuffix(")").split(",")) for f in fills]
-    assert rgb[0][2] > rgb[0][0]  # GitHub only: blue
-    assert rgb[1][0] > rgb[0][0]  # half GitLab: pulled toward orange
-    assert fills[2] == "rgb(230, 228, 220)"  # empty day
-    assert "4 contributions" in (root.get("aria-label") or "")
+def _day_rects(svg: str) -> list[ET.Element]:
+    return [r for r in ET.fromstring(svg).findall(f"{NS}rect") if r.find(f"{NS}title") is not None]
+
+
+def test_levels_follow_quartiles() -> None:
+    cuts = (1, 2, 5)
+    assert [level(n, cuts) for n in (0, 1, 2, 3, 9)] == [0, 1, 2, 3, 4]
+
+
+def test_light_uses_githubs_green_scale_and_gitlabs_labels() -> None:
+    github = {D(2026, 1, 4) + dt.timedelta(days=i): i + 1 for i in range(8)}  # 1..8, then an empty day
+    days = merge(github, {D(2026, 1, 11): 2}, D(2026, 1, 4), D(2026, 1, 12))
+    svg = render(days, "light")
+    rects = _day_rects(svg)
+    assert len(rects) == 9
+    assert rects[7].get("fill") == SCALES["light"][4]  # busiest day (8 + 2): darkest green
+    assert rects[0].get("fill") == SCALES["light"][1]  # quietest active day: lightest green
+    assert rects[8].get("fill") == SCALES["light"][0]  # empty day
+    root = ET.fromstring(svg)
+    assert {"Mon", "Wed", "Fri", "Less", "More"} <= {t.text for t in root.findall(f"{NS}text")}
+    assert "38 contributions" in (root.get("aria-label") or "")
 
 
 def test_sunday_starts_the_first_row() -> None:
     monday = merge({}, {}, D(2026, 1, 5), D(2026, 1, 5))
-    rect = ET.fromstring(render(monday, "dark")).find(f"{NS}rect")
-    assert rect is not None
-    assert rect.get("y") == "15"  # second row: 2 + (10 + 3)
+    rect = _day_rects(render(monday, "dark"))[0]
+    assert rect.get("y") == "32"  # second row: 18 + (11 + 3)
 
 
-def test_svg_command_writes_both_themes(tmp_path: Path) -> None:
+def test_auto_theme_uses_classes_and_one_known_stylesheet() -> None:
+    days = merge({D(2026, 1, 4): 2}, {}, D(2026, 1, 4), D(2026, 1, 5))
+    svg = render(days, "auto")
+    root = ET.fromstring(svg)
+    style = root.find(f"{NS}style")
+    assert style is not None and style.text == AUTO_STYLE
+    assert all(
+        r.get("class", "").startswith("l") and r.get("fill") is None for r in root.findall(f"{NS}rect")
+    )
+    for banned in ("<script", "href", "<foreignObject", "<image", "url(", "@import"):
+        assert banned not in svg
+
+
+def test_svg_command_writes_all_themes(tmp_path: Path) -> None:
     snap = tmp_path / "s.json"
     snap.write_text(
         '{"generated_at":"2026-01-02T00:00:00Z","start":"2026-01-01","end":"2026-01-01","sources":[],'
@@ -40,17 +62,5 @@ def test_svg_command_writes_both_themes(tmp_path: Path) -> None:
     )
     res = CliRunner().invoke(cli.app, ["svg", str(snap), "--out-dir", str(tmp_path / "out")])
     assert res.exit_code == 0, res.output
-    assert (tmp_path / "out" / "mosaic.svg").is_file()
-    assert (tmp_path / "out" / "mosaic-dark.svg").is_file()
-    assert (tmp_path / "out" / "mosaic-auto.svg").is_file()
-
-
-def test_auto_theme_uses_opacity_and_has_no_scripts_or_links() -> None:
-    days = merge({D(2026, 1, 4): 2}, {}, D(2026, 1, 4), D(2026, 1, 5))
-    svg = render(days, "auto")
-    rects = ET.fromstring(svg).findall(f"{NS}rect")
-    assert rects[0].get("fill-opacity") is not None
-    assert rects[1].get("fill-opacity") == "0.2"
-    for banned in ("<script", "href", "<foreignObject", "<image", "url("):
-        assert banned not in svg
-    assert ET.fromstring(svg).find(f"{NS}text") is None  # no caption: no grey reads on both themes
+    for name in ("mosaic.svg", "mosaic-dark.svg", "mosaic-auto.svg"):
+        assert (tmp_path / "out" / name).is_file()
