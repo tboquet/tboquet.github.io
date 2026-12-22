@@ -5,7 +5,7 @@ from typing import Final, Literal
 
 from mosaic.models import Day
 
-type Theme = Literal["light", "dark"]
+type Theme = Literal["light", "dark", "auto"]
 type Rgb = tuple[int, int, int]
 
 CELL: Final[int] = 10
@@ -17,7 +17,10 @@ CAPTION_H: Final[int] = 22
 PALETTES: Final[dict[Theme, dict[str, Rgb]]] = {
     "light": {"gh": (43, 89, 195), "gl": (226, 85, 44), "empty": (230, 228, 220), "ink": (85, 84, 79)},
     "dark": {"gh": (111, 149, 240), "gl": (240, 120, 79), "empty": (29, 29, 27), "ink": (163, 161, 153)},
+    # Reads on both light and dark backgrounds: strength is opacity, not a blend with the page colour.
+    "auto": {"gh": (72, 118, 222), "gl": (234, 104, 60), "empty": (128, 128, 128), "ink": (139, 148, 158)},
 }
+AUTO_EMPTY_OPACITY: Final[float] = 0.2
 
 
 def _mix(a: Rgb, b: Rgb, t: float) -> Rgb:
@@ -59,14 +62,20 @@ def render(days: Sequence[Day], theme: Theme) -> str:
         x = MARGIN + (slot // 7) * (CELL + GAP)
         y = MARGIN + (slot % 7) * (CELL + GAP)
         total = d.github + d.gitlab
+        opacity = ""
         if total == 0:
             color = pal["empty"]
+            if theme == "auto":
+                opacity = f' fill-opacity="{AUTO_EMPTY_OPACITY}"'
         else:
             hue = _mix(pal["gh"], pal["gl"], d.gitlab / total)
-            color = _mix(pal["empty"], hue, _level(total, cuts))
+            if theme == "auto":
+                color, opacity = hue, f' fill-opacity="{_level(total, cuts)}"'
+            else:
+                color = _mix(pal["empty"], hue, _level(total, cuts))
         title = f"{d.date.isoformat()}: {d.github} GitHub, {d.gitlab} GitLab"
         rects.append(
-            f'<rect x="{x}" y="{y}" width="{CELL}" height="{CELL}" rx="1" fill="rgb{color}">'
+            f'<rect x="{x}" y="{y}" width="{CELL}" height="{CELL}" rx="1" fill="rgb{color}"{opacity}>'
             f"<title>{title}</title></rect>"
         )
     total = sum(d.github + d.gitlab for d in days)

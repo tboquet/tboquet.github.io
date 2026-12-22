@@ -183,17 +183,19 @@ def show(
 def svg(
     snapshot: Annotated[Path, typer.Argument(help="Snapshot to draw.", exists=True, dir_okay=False)],
     out_dir: Annotated[
-        Path, typer.Option(help="Writes mosaic.svg and mosaic-dark.svg here.", file_okay=False)
+        Path,
+        typer.Option(help="Directory for mosaic.svg, mosaic-dark.svg, mosaic-auto.svg.", file_okay=False),
     ],
 ) -> None:
-    """Draw the mosaic as light and dark SVGs, for the GitHub profile README."""
+    """Draw the mosaic as light, dark and theme-neutral SVGs (the profile README uses the last)."""
     snap = _load(snapshot)
     if snap is None:
         raise typer.BadParameter(f"{snapshot} is empty")
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "mosaic.svg").write_text(render(snap.days, "light"))
     (out_dir / "mosaic-dark.svg").write_text(render(snap.days, "dark"))
-    console.print(f"Wrote {out_dir / 'mosaic.svg'} and {out_dir / 'mosaic-dark.svg'}.")
+    (out_dir / "mosaic-auto.svg").write_text(render(snap.days, "auto"))
+    console.print(f"Wrote mosaic.svg, mosaic-dark.svg and mosaic-auto.svg to {out_dir}.")
 
 
 def _print_reports(reports: list[SourceReport]) -> None:

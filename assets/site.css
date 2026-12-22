@@ -20,8 +20,8 @@
   --measure: 64ch;
   --gutter: clamp(1.25rem, 4vw, 3rem);
   --wide: 72rem;
-  --cell: clamp(7px, 1.25vw, 13px);
-  --gap: max(2px, calc(var(--cell) / 5));
+  --gap: 3px;
+  --both: #87577a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -33,6 +33,7 @@
     --empty: #1d1d1b;
     --gh: #6f95f0;
     --gl: #f0784f;
+    --both: #b087a0;
     --focus: #6f95f0;
   }
 }
@@ -146,9 +147,9 @@ h1 {
 
 .mosaic__months, .mosaic__grid {
   display: grid;
-  grid-template-columns: repeat(var(--weeks, 53), var(--cell));
-  gap: var(--gap);
-  width: max-content;
+  grid-template-columns: repeat(var(--weeks, 53), minmax(0, 1fr));
+  column-gap: var(--gap);
+  min-width: 34rem; /* below this, phones scroll sideways */
 }
 .mosaic__months {
   margin-bottom: 0.5rem;
@@ -156,24 +157,24 @@ h1 {
   color: var(--ink-2);
   height: 0.75rem;
 }
-.mosaic__months span { white-space: nowrap; }
+.mosaic__months span { white-space: nowrap; overflow: visible; }
 
 .mosaic__grid {
-  grid-template-rows: repeat(7, var(--cell));
+  grid-template-rows: repeat(7, auto);
   grid-auto-flow: column;
+  row-gap: var(--gap);
 }
 
+/* Colours are computed in mosaic.js and set inline, so no browser depends on color-mix(). */
 .mosaic__grid i {
   display: block;
-  width: var(--cell); height: var(--cell);
-  border-radius: 1px;
-  --hue: color-mix(in oklab, var(--gl) calc(var(--mix, 0) * 100%), var(--gh));
-  background: color-mix(in oklab, var(--hue) calc(var(--level, 0) * 100%), var(--empty));
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background-color: var(--empty);
   transition: transform 120ms ease, background-color 400ms ease;
 }
-.mosaic__grid i.is-empty { background: var(--empty); }
 .mosaic__grid i.is-pad { visibility: hidden; }
-.mosaic__grid i:hover, .mosaic__grid i.is-active { transform: scale(1.35); outline: 1px solid var(--ink); outline-offset: 1px; }
+.mosaic__grid i:hover, .mosaic__grid i.is-active { transform: scale(1.3); outline: 1px solid var(--ink); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .mosaic__grid i { transition: none; } }
 
 .mosaic figcaption {
@@ -189,7 +190,7 @@ h1 {
 .sw { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 1px; }
 .sw--gh { background: var(--gh); }
 .sw--gl { background: var(--gl); }
-.sw--mix { background: color-mix(in oklab, var(--gh), var(--gl)); }
+.sw--mix { background: var(--both); }
 
 .updated { white-space: nowrap; }
 

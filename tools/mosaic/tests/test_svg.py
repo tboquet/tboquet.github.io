@@ -42,3 +42,14 @@ def test_svg_command_writes_both_themes(tmp_path: Path) -> None:
     assert res.exit_code == 0, res.output
     assert (tmp_path / "out" / "mosaic.svg").is_file()
     assert (tmp_path / "out" / "mosaic-dark.svg").is_file()
+    assert (tmp_path / "out" / "mosaic-auto.svg").is_file()
+
+
+def test_auto_theme_uses_opacity_and_has_no_scripts_or_links() -> None:
+    days = merge({D(2026, 1, 4): 2}, {}, D(2026, 1, 4), D(2026, 1, 5))
+    svg = render(days, "auto")
+    rects = ET.fromstring(svg).findall(f"{NS}rect")
+    assert rects[0].get("fill-opacity") is not None
+    assert rects[1].get("fill-opacity") == "0.2"
+    for banned in ("<script", "href", "<foreignObject", "<image", "url("):
+        assert banned not in svg

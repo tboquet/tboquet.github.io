@@ -85,8 +85,16 @@
     return dayFmt.format(new Date(d.ms)) + ": " + (parts.length ? parts.join(", ") : "no contributions");
   }
 
+  function palette() {
+    const css = getComputedStyle(document.documentElement);
+    return { gh: hexToRgb(css.getPropertyValue("--gh")), gl: hexToRgb(css.getPropertyValue("--gl")), empty: hexToRgb(css.getPropertyValue("--empty")) };
+  }
+  const colorOf = (d, level, pal) => d.total === 0 ? pal.empty : mixRgb(pal.empty, mixRgb(pal.gh, pal.gl, d.gitlab / d.total), level(d.total));
+  const rgb = (c) => "rgb(" + c.join(",") + ")";
+
   function render(days) {
     const level = levels(days);
+    const pal = palette();
     const pad = new Date(days[0].ms).getUTCDay(); // columns start on Sunday
     const weeks = Math.ceil((pad + days.length) / 7);
     document.documentElement.style.setProperty("--weeks", String(weeks));
@@ -102,11 +110,7 @@
       c.dataset.idx = String(idx);
       c.tabIndex = -1;
       c.title = describe(d);
-      if (d.total === 0) c.className = "is-empty";
-      else {
-        c.style.setProperty("--level", String(level(d.total)));
-        c.style.setProperty("--mix", (d.gitlab / d.total).toFixed(3));
-      }
+      c.style.backgroundColor = rgb(colorOf(d, level, pal));
       frag.appendChild(c);
     });
     grid.replaceChildren(frag);
@@ -146,7 +150,7 @@
     grid.setAttribute("aria-label",
       "Daily contributions over the last year: " + nf.format(s.total) + " in total, " +
       nf.format(s.github) + " on GitHub and " + nf.format(s.gitlab) + " on GitLab.");
-    paintMark(days, level);
+    paintMark(days, level, pal);
   }
 
   // Recursive design: the logo and the favicon are the last seven weeks of this same mosaic.
@@ -157,26 +161,20 @@
   }
   const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
-  function paintMark(days, level) {
-    const css = getComputedStyle(document.documentElement);
-    const gh = hexToRgb(css.getPropertyValue("--gh"));
-    const gl = hexToRgb(css.getPropertyValue("--gl"));
-    const empty = hexToRgb(css.getPropertyValue("--empty"));
+  function paintMark(days, level, pal) {
     const tail = days.slice(-49);
-    const px = (d) => d.total === 0 ? empty : mixRgb(empty, mixRgb(gh, gl, d.gitlab / d.total), level(d.total));
-
     const mark = $(".mark__grid");
     const icon = document.createElement("canvas");
     icon.width = icon.height = 32;
     const ictx = icon.getContext("2d");
-    ictx.fillStyle = "rgb(" + empty.join(",") + ")";
+    ictx.fillStyle = rgb(pal.empty);
     ictx.fillRect(0, 0, 32, 32);
     const mctx = mark && mark.getContext("2d");
     tail.forEach((d, i) => {
       const col = Math.floor(i / 7), row = i % 7;
-      const rgb = "rgb(" + px(d).join(",") + ")";
-      if (mctx) { mctx.fillStyle = rgb; mctx.fillRect(col, row, 1, 1); }
-      ictx.fillStyle = rgb;
+      const fill = rgb(colorOf(d, level, pal));
+      if (mctx) { mctx.fillStyle = fill; mctx.fillRect(col, row, 1, 1); }
+      ictx.fillStyle = fill;
       ictx.fillRect(2 + col * 4, 2 + row * 4, 3, 3);
     });
     let link = document.querySelector('link[rel="icon"][data-live]');
@@ -239,6 +237,11 @@
 
   const year = $("[data-year]");
   if (year) year.textContent = String(new Date().getFullYear());
+
+  // Redraw with the other palette when the system switches between light and dark.
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (current) render(current); });
+  }
 
   load();
   setInterval(() => { if (document.visibilityState === "visible") load(); }, REFRESH_MS);

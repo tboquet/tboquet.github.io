@@ -17,9 +17,10 @@ Freshness comes from two places:
 - **Live GitHub.** In the browser, `assets/mosaic.js` also asks a public GitHub contributions API
   for today's counts. It reloads both on page load and every 10 minutes while the tab is visible.
 
-The same run also draws `mosaic.svg` and `mosaic-dark.svg` at the site root. The GitHub profile
-README in [tboquet/tboquet](https://github.com/tboquet/tboquet) embeds them, so the profile shows the
-same mosaic.
+The same run also draws `mosaic.svg`, `mosaic-dark.svg` and `mosaic-auto.svg` at the site root.
+`mosaic-auto.svg` uses opacity instead of a page colour, so it reads on light and dark GitHub themes.
+A workflow in [tboquet/tboquet](https://github.com/tboquet/tboquet) copies it into that repo every 30
+minutes, so the profile README shows the same mosaic from a file of its own.
 
 ### Sources and secrets
 
