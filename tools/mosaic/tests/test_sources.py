@@ -70,3 +70,15 @@ def test_gitlab_public_calendar() -> None:
     transport = httpx.MockTransport(lambda req: httpx.Response(200, json={"2026-01-02": 4, "2024-01-01": 1}))
     got = gitlab_counts_public(_client(transport), "https://gitlab.com", "someone", START, END)
     assert got == {D(2026, 1, 2): 4}
+
+
+def test_gitlab_page_cap_is_unavailable_not_partial(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("mosaic.sources.GITLAB_MAX_PAGES", 2)
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        nxt = str(int(req.url.params["page"]) + 1)
+        event = [{"created_at": "2026-01-03T10:00:00Z"}]
+        return httpx.Response(200, json=event, headers={"x-next-page": nxt})
+
+    with pytest.raises(SourceUnavailable):
+        gitlab_counts_with_token(_client(httpx.MockTransport(handle)), "https://gitlab.com", "t", START, END)

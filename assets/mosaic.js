@@ -20,6 +20,7 @@
 
   let lastLoad = 0;
   let current = null;
+  let lastSnapshot = null; // reused when a later refresh of the snapshot fails
 
   const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
   const parseDay = (s) => Date.parse(s + "T00:00:00Z");
@@ -200,7 +201,8 @@
   async function load() {
     lastLoad = Date.now();
     const [snap, live] = await Promise.allSettled([getJSON(SNAPSHOT_URL), getJSON(LIVE_GITHUB_URL, LIVE_TIMEOUT_MS)]);
-    const snapshot = snap.status === "fulfilled" ? snap.value : null;
+    if (snap.status === "fulfilled") lastSnapshot = snap.value;
+    const snapshot = lastSnapshot;
     const liveData = live.status === "fulfilled" ? live.value : null;
     if (!snapshot && !liveData) {
       if (!current) readout.textContent = "Activity is unavailable right now.";

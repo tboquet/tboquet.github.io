@@ -110,6 +110,8 @@ def gitlab_counts_with_token(
         page = res.headers.get("x-next-page", "")
         if not page:
             break
+    else:
+        raise SourceUnavailable(f"{base_url}: over {GITLAB_MAX_PAGES} pages of events, counts incomplete")
     return {day: n for day, n in count_by_day(stamps).items() if start <= day <= end}
 
 
