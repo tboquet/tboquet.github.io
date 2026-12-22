@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 from pathlib import Path
 
@@ -17,6 +18,14 @@ def _calendar(req: httpx.Request) -> httpx.Response:
         cal = {"contributionCalendar": {"weeks": [{"contributionDays": days}]}}
         return httpx.Response(200, json={"data": {"user": {"contributionsCollection": cal}}})
     return httpx.Response(404)  # private GitLab profile
+
+
+# Every account below fetched successfully in the previous run.
+SYNCED = [
+    {"name": "github", "account": "tboquet", "status": "ok", "detail": "fetched"},
+    {"name": "gitlab", "account": "gitlab.com/tom.boquet", "status": "ok", "detail": "fetched"},
+    {"name": "gitlab", "account": "self-hosted GitLab 2", "status": "ok", "detail": "fetched"},
+]
 
 
 @pytest.fixture
@@ -59,7 +68,7 @@ def test_failed_source_keeps_previous_counts(
                 "generated_at": "2026-12-21T00:00:00Z",
                 "start": "2025-12-22",
                 "end": "2026-12-21",
-                "sources": [],
+                "sources": SYNCED,
                 "days": [{"date": "2026-12-19", "github": 0, "gitlab": 7}],
             }
         )
@@ -131,7 +140,7 @@ def test_failed_account_keeps_its_own_counts_and_stays_anonymous(
                 "generated_at": "2026-12-21T00:00:00Z",
                 "start": "2025-12-22",
                 "end": "2026-12-21",
-                "sources": [],
+                "sources": SYNCED,
                 "days": [{"date": "2026-12-19", "github": 0, "gitlab": 8}],
                 "gitlab_by_source": {
                     history_key(cli._parse_gitlab("https://gitlab.com|tom.boquet|X"), 1, "a"): {
@@ -214,7 +223,7 @@ def test_upgrade_from_total_only_snapshot_keeps_the_total(
                 "generated_at": "2026-12-21T00:00:00Z",
                 "start": "2025-12-22",
                 "end": "2026-12-21",
-                "sources": [],
+                "sources": SYNCED,
                 "days": [
                     {"date": "2026-12-19", "github": 0, "gitlab": 8},
                     {"date": "2026-12-18", "github": 0, "gitlab": 4},
@@ -259,7 +268,7 @@ def test_error_text_with_markup_brackets_still_falls_back(
                 "generated_at": "2026-12-21T00:00:00Z",
                 "start": "2025-12-22",
                 "end": "2026-12-21",
-                "sources": [],
+                "sources": SYNCED,
                 "days": [{"date": "2026-12-19", "github": 2, "gitlab": 0}],
             }
         )
@@ -270,3 +279,20 @@ def test_error_text_with_markup_brackets_still_falls_back(
     )
     assert res.exit_code == 0, res.output
     assert json.loads(out.read_text())["sources"][0]["status"] == "stale"
+
+
+def test_an_unchanged_run_keeps_the_previous_update_time(
+    tmp_path: Path, mock_http: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    first, second = tmp_path / "a.json", tmp_path / "b.json"
+    base = ["fetch", "--today", "2026-12-22"]
+    assert runner.invoke(cli.app, [*base, "--out", str(first)]).exit_code == 0
+    stamp = json.loads(first.read_text())["generated_at"].replace("Z", "+00:00")
+    old = dt.datetime.fromisoformat(stamp) - dt.timedelta(hours=3)
+    snap = json.loads(first.read_text())
+    snap["generated_at"] = old.isoformat()
+    first.write_text(json.dumps(snap))
+    assert runner.invoke(cli.app, [*base, "--out", str(second), "--previous", str(first)]).exit_code == 0
+    kept = json.loads(second.read_text())["generated_at"].replace("Z", "+00:00")
+    assert dt.datetime.fromisoformat(kept) == old

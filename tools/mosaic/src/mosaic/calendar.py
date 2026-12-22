@@ -39,13 +39,30 @@ def previous_counts(previous: Snapshot | None, source: SourceName) -> dict[dt.da
     return {d.date: getattr(d, source) for d in previous.days}
 
 
-def previous_gitlab_part(previous: Snapshot | None, key: str, only_account: bool) -> dict[dt.date, int]:
-    """One GitLab account's last counts; an older snapshot's total stands in when there is one account."""
+def previous_gitlab_part(
+    previous: Snapshot | None, keys: Iterable[str], only_account: bool
+) -> dict[dt.date, int]:
+    """One GitLab account's last counts, under any of its keys.
+
+    A snapshot with no per-account counts lends its total when there is one account.
+    """
     if previous is None:
         return {}
-    if key in previous.gitlab_by_source:
-        return dict(previous.gitlab_by_source[key])
-    return previous_counts(previous, "gitlab") if only_account else {}
+    for key in keys:
+        if key in previous.gitlab_by_source:
+            return dict(previous.gitlab_by_source[key])
+    if only_account and not previous.gitlab_by_source:
+        return previous_counts(previous, "gitlab")
+    return {}
+
+
+def previously_synced(previous: Snapshot | None, name: SourceName, account: str) -> bool:
+    """True when the last snapshot holds counts this account actually fetched."""
+    if previous is None:
+        return False
+    return any(
+        r.name == name and r.account == account and r.status != "unavailable" for r in previous.sources
+    )
 
 
 def gitlab_totals(
@@ -104,10 +121,10 @@ def merge(github: Counts, gitlab: Counts, start: dt.date, end: dt.date) -> list[
 
 
 def same_days(a: Snapshot | None, b: Snapshot) -> bool:
-    """True when a deploy would show nothing new: same counts and same source statuses."""
+    """True when nothing needs publishing: same counts, per-account counts and source statuses."""
     if a is None:
         return False
-    return a.days == b.days and _statuses(a) == _statuses(b)
+    return a.days == b.days and a.gitlab_by_source == b.gitlab_by_source and _statuses(a) == _statuses(b)
 
 
 def _statuses(s: Snapshot) -> list[tuple[str, str, str]]:

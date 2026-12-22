@@ -22,6 +22,7 @@ from mosaic.calendar import (
     monthly_totals,
     previous_counts,
     previous_gitlab_part,
+    previously_synced,
     same_days,
     window,
     with_fallback,
@@ -84,7 +85,8 @@ def fetch(
             gh_ok = True
             reports.append(SourceReport(name="github", account=github_user, status="ok", detail="fetched"))
         except FETCH_ERRORS as exc:
-            reports.append(_failed("github", github_user, exc, has_history=prev is not None))
+            synced = previously_synced(prev, "github", github_user)
+            reports.append(_failed("github", github_user, exc, has_history=synced))
 
         gl_parts: dict[str, dict[dt.date, int]] = {}  # keyed by history_key
         gl_failed = False
@@ -92,7 +94,7 @@ def fetch(
             label = public_label(t, index)
             gl_token = os.environ.get(t.token_env, "")
             key = history_key(t, index, gl_token)
-            last = previous_gitlab_part(prev, key, only_account=len(targets) == 1)
+            last = previous_gitlab_part(prev, [key], only_account=len(targets) == 1)
             try:
                 if gl_token:
                     part = gitlab_counts_with_token(client, t.base_url, t.username, gl_token, start, end)
@@ -103,10 +105,8 @@ def fetch(
             except FETCH_ERRORS as exc:
                 gl_failed = True
                 gl_parts[key] = last
-                legacy = (
-                    prev is not None and not prev.gitlab_by_source and bool(previous_counts(prev, "gitlab"))
-                )
-                reports.append(_failed("gitlab", label, exc, has_history=bool(last) or legacy))
+                synced = previously_synced(prev, "gitlab", label) or (len(targets) == 1 and bool(last))
+                reports.append(_failed("gitlab", label, exc, has_history=synced))
 
     github = with_fallback(gh, previous_counts(prev, "github"), complete=gh_ok)
     gitlab_counts, history = gitlab_totals(gl_parts, prev, gl_failed, start, end)
@@ -118,6 +118,9 @@ def fetch(
         days=merge(github, gitlab_counts, start, end),
         gitlab_by_source=history,
     )
+    if same_days(prev, snapshot) and prev is not None:
+        # "Updated" on the page means the counts changed, so an unchanged run keeps the old time.
+        snapshot = snapshot.model_copy(update={"generated_at": prev.generated_at})
     if not any(r.status == "ok" for r in reports) and prev is None:
         _print_reports(reports)
         console.print("[red]No source answered and there is no previous snapshot; nothing written.[/red]")

@@ -24,6 +24,13 @@
   // Each source keeps its last good answer, so one failed refresh never blanks the other's counts.
   let lastSnapshot = null;
   let lastLive = null;
+  let liveAt = 0;
+
+  // Safari 13 has no replaceChildren.
+  function setChildren(el, frag) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    el.appendChild(frag);
+  }
 
   const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
   const parseDay = (s) => Date.parse(s + "T00:00:00Z");
@@ -116,7 +123,7 @@
       c.className = "l" + level(d.total);
       frag.appendChild(c);
     });
-    grid.replaceChildren(frag);
+    setChildren(grid, frag);
 
     // Month labels sit over the first week that starts in that month.
     const labels = new Array(weeks).fill("");
@@ -136,7 +143,7 @@
       span.textContent = text;
       mfrag.appendChild(span);
     }
-    months.replaceChildren(mfrag);
+    setChildren(months, mfrag);
 
     // On narrow screens the year scrolls sideways; start on the most recent weeks.
     const frame = grid.closest(".mosaic__frame");
@@ -211,7 +218,11 @@
       getJSON(LIVE_GITHUB_URL, LIVE_TIMEOUT_MS),
     ]);
     if (snap.status === "fulfilled") lastSnapshot = snap.value;
-    if (live.status === "fulfilled") lastLive = live.value;
+    if (live.status === "fulfilled") { lastLive = live.value; liveAt = Date.now(); }
+    // An old live answer must not hold up counts that a newer sync of GitHub corrected downward.
+    const synced = lastSnapshot && Date.parse(lastSnapshot.generated_at) > liveAt &&
+      (lastSnapshot.sources || []).some((s) => s.name === "github" && s.status === "ok");
+    if (live.status !== "fulfilled" && synced) lastLive = null;
     if (!lastSnapshot && !lastLive) {
       if (!current) readout.textContent = "Activity is unavailable right now.";
       return;
@@ -242,7 +253,7 @@
   }
   function restoreActive() {
     const idx = activeDate ? indexOfDate(activeDate) : -1;
-    if (idx >= 0) show(idx, false);
+    if (idx >= 0) show(idx, document.activeElement === grid);
     else if (activeDate) { activeDate = null; readout.textContent = "Hover or tap a day."; }
     if (!activeDate && document.activeElement === grid) show(current.length - 1, true);
   }

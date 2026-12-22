@@ -22,6 +22,7 @@ def history_key(target: GitLabTarget, index: int, token: str) -> str:
     label = public_label(target, index)
     if label.startswith("gitlab.com/") or not token:
         return label
-    host = urlparse(target.base_url).hostname or target.base_url
-    message = f"{host}|{target.username.lower()}".encode()
+    url = urlparse(target.base_url)
+    instance = f"{url.hostname}:{url.port or 443}{url.path.rstrip('/')}"
+    message = f"{instance}|{target.username.lower()}".encode()
     return hmac.new(token.encode(), message, hashlib.sha256).hexdigest()[:16]
