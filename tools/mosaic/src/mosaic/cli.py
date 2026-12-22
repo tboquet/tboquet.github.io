@@ -29,6 +29,7 @@ from mosaic.sources import (
     gitlab_counts_public,
     gitlab_counts_with_token,
 )
+from mosaic.svg import render
 
 app = typer.Typer(no_args_is_help=True, help="Joint GitHub + GitLab contribution snapshot.")
 console = Console(stderr=True)
@@ -176,6 +177,23 @@ def show(
         str(sum(1 for d in snap.days if d.github or d.gitlab)),
     )
     Console().print(table)
+
+
+@app.command()
+def svg(
+    snapshot: Annotated[Path, typer.Argument(help="Snapshot to draw.", exists=True, dir_okay=False)],
+    out_dir: Annotated[
+        Path, typer.Option(help="Writes mosaic.svg and mosaic-dark.svg here.", file_okay=False)
+    ],
+) -> None:
+    """Draw the mosaic as light and dark SVGs, for the GitHub profile README."""
+    snap = _load(snapshot)
+    if snap is None:
+        raise typer.BadParameter(f"{snapshot} is empty")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "mosaic.svg").write_text(render(snap.days, "light"))
+    (out_dir / "mosaic-dark.svg").write_text(render(snap.days, "dark"))
+    console.print(f"Wrote {out_dir / 'mosaic.svg'} and {out_dir / 'mosaic-dark.svg'}.")
 
 
 def _print_reports(reports: list[SourceReport]) -> None:

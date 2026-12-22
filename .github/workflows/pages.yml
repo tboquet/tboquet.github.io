@@ -93,6 +93,8 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html 404.html robots.txt sitemap.xml .nojekyll assets data _site/
+          # The GitHub profile README (tboquet/tboquet) embeds these two images.
+          (cd tools/mosaic && uv run --frozen mosaic svg "$GITHUB_WORKSPACE/data/contributions.json" --out-dir "$GITHUB_WORKSPACE/_site")
 
       - uses: actions/configure-pages@v5
         if: steps.decide.outputs.deploy == 'true'

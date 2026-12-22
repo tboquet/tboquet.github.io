@@ -16,3 +16,4 @@ serve: ## Preview at http://localhost:8000
 snapshot: ## Rebuild data/contributions.json locally (needs GITHUB_TOKEN; GITLAB_TOKEN optional)
 	$(MOSAIC) mosaic fetch --out data/contributions.json --previous data/contributions.json \
 		--gitlab "https://gitlab.com|tom.boquet|GITLAB_TOKEN"
+	$(MOSAIC) mosaic svg data/contributions.json --out-dir .
