@@ -109,7 +109,9 @@ def _two_gitlabs(req: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"username": "tom.boquet"})
     if req.url.path == "/api/v4/merge_requests":
         return httpx.Response(200, json=[], headers={"x-next-page": ""})
-    return httpx.Response(200, json=[{"created_at": "2026-12-19T10:00:00Z"}] * 6, headers={"x-next-page": ""})
+    inside = req.url.params["after"] < "2026-12-19" < req.url.params["before"]
+    events = [{"created_at": "2026-12-19T10:00:00Z"}] * 6 if inside else []
+    return httpx.Response(200, json=events, headers={"x-next-page": ""})
 
 
 def test_failed_account_keeps_its_own_counts_and_stays_anonymous(

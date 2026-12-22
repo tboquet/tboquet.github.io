@@ -11,6 +11,9 @@ from mosaic.calendar import count_by_day
 GITHUB_GRAPHQL: Final[str] = "https://api.github.com/graphql"
 GITLAB_PAGE_SIZE: Final[int] = 100
 GITLAB_MAX_PAGES: Final[int] = 200
+# GitLab stops paging deep offsets on large lists, so a year is read in short slices instead of
+# one long list; each slice stays far below that depth.
+GITLAB_SLICE_DAYS: Final[int] = 14
 
 _CALENDAR_QUERY: Final[str] = """
 query($login: String!, $from: DateTime!, $to: DateTime!) {
@@ -104,6 +107,17 @@ def github_counts(
     return {d.date: d.contributionCount for w in weeks for d in w.contributionDays if start <= d.date <= end}
 
 
+def date_slices(start: dt.date, end: dt.date, days: int) -> list[tuple[dt.date, dt.date]]:
+    """[start, end] cut into consecutive inclusive slices of at most `days` days."""
+    out: list[tuple[dt.date, dt.date]] = []
+    lo = start
+    while lo <= end:
+        hi = min(end, lo + dt.timedelta(days=days - 1))
+        out.append((lo, hi))
+        lo = hi + dt.timedelta(days=1)
+    return out
+
+
 def _gitlab_pages(client: httpx.Client, url: str, params: dict[str, str | int], token: str) -> list[object]:
     """Every page of a GitLab list endpoint; refuses to return a partial list."""
     items: list[object] = []
@@ -140,17 +154,29 @@ def gitlab_counts_with_token(
     if owner.lower() != username.lower():
         raise SourceUnavailable("the token belongs to a different GitLab account")
 
-    after = (start - dt.timedelta(days=1)).isoformat()
-    events = _GlEvents.model_validate(_gitlab_pages(client, f"{api}/events", {"after": after}, token)).root
-    mrs = _GlMergeRequests.model_validate(
-        _gitlab_pages(
-            client,
-            f"{api}/merge_requests",
-            {"scope": "created_by_me", "state": "all", "created_after": f"{start.isoformat()}T00:00:00Z"},
-            token,
-        )
-    ).root
-    stamps = [e.created_at for e in events] + [m.created_at for m in mrs]
+    stamps: list[dt.datetime] = []
+    for lo, hi in date_slices(start, end, GITLAB_SLICE_DAYS):
+        # `after` and `before` are exclusive day bounds in the events API.
+        bounds: dict[str, str | int] = {
+            "after": (lo - dt.timedelta(days=1)).isoformat(),
+            "before": (hi + dt.timedelta(days=1)).isoformat(),
+        }
+        events = _GlEvents.model_validate(_gitlab_pages(client, f"{api}/events", bounds, token)).root
+        stamps.extend(e.created_at for e in events)
+        mrs = _GlMergeRequests.model_validate(
+            _gitlab_pages(
+                client,
+                f"{api}/merge_requests",
+                {
+                    "scope": "created_by_me",
+                    "state": "all",
+                    "created_after": f"{lo.isoformat()}T00:00:00Z",
+                    "created_before": f"{(hi + dt.timedelta(days=1)).isoformat()}T00:00:00Z",
+                },
+                token,
+            )
+        ).root
+        stamps.extend(m.created_at for m in mrs)
     return {day: n for day, n in count_by_day(stamps).items() if start <= day <= end}
 
 

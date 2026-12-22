@@ -1,4 +1,5 @@
 import datetime as dt
+import itertools
 
 import httpx
 import pytest
@@ -53,8 +54,11 @@ def _gitlab(
             return httpx.Response(200, json={"username": owner})
         if req.url.path == "/api/v4/merge_requests":
             assert req.url.params["scope"] == "created_by_me"
-            return httpx.Response(200, json=mrs, headers={"x-next-page": ""})
-        assert req.url.params["after"] == "2025-12-31"
+            first = req.url.params["created_after"].startswith("2026-01-01")
+            return httpx.Response(200, json=mrs if first else [], headers={"x-next-page": ""})
+        if req.url.params["after"] != "2025-12-31":
+            return httpx.Response(200, json=[], headers={"x-next-page": ""})  # later slices: empty
+        assert req.url.params["before"] == "2026-01-15"
         events, nxt = events_pages[req.url.params["page"]]
         return httpx.Response(200, json=events, headers={"x-next-page": nxt})
 
@@ -103,3 +107,13 @@ def test_gitlab_page_cap_is_unavailable_not_partial(monkeypatch: pytest.MonkeyPa
         gitlab_counts_with_token(
             _client(httpx.MockTransport(handle)), "https://gitlab.com", "tom.boquet", "t", START, END
         )
+
+
+def test_date_slices_cover_the_window_without_gaps() -> None:
+    from mosaic.sources import date_slices
+
+    slices = date_slices(D(2025, 12, 23), D(2026, 12, 22), 14)
+    assert slices[0][0] == D(2025, 12, 23) and slices[-1][1] == D(2026, 12, 22)
+    for (_, hi), (lo, _) in itertools.pairwise(slices):
+        assert (lo - hi).days == 1
+    assert sum((hi - lo).days + 1 for lo, hi in slices) == 365

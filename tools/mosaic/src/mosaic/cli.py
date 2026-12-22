@@ -230,6 +230,35 @@ def svg(
     console.print(f"Wrote mosaic.svg, mosaic-dark.svg and mosaic-auto.svg to {out_dir}.")
 
 
+@app.command()
+def coverage(
+    path: Annotated[Path, typer.Argument(help="Snapshot to inspect.", exists=True, dir_okay=False)],
+    github_actions: Annotated[
+        bool, typer.Option(help="Also print GitHub Actions notice annotations.")
+    ] = False,
+) -> None:
+    """Per-month totals and first and last active day for each source, to spot gaps in the year."""
+    snap = _load(path)
+    if snap is None:
+        raise typer.BadParameter(f"{path} is empty")
+    table = Table("month", "GitHub", "GitLab")
+    months: dict[str, list[int]] = {}
+    for d in snap.days:
+        row = months.setdefault(d.date.strftime("%Y-%m"), [0, 0])
+        row[0] += d.github
+        row[1] += d.gitlab
+    for month, (gh, gl) in months.items():
+        table.add_row(month, str(gh), str(gl))
+    Console().print(table)
+    for source in ("github", "gitlab"):
+        active = [d.date for d in snap.days if getattr(d, source)]
+        span = f"{active[0]} to {active[-1]}, {len(active)} active days" if active else "no activity"
+        typer.echo(f"{source}: {span}")
+        if github_actions:
+            per_month = ", ".join(f"{m[2:]}={v[0 if source == 'github' else 1]}" for m, v in months.items())
+            typer.echo(f"::notice title={source} coverage::{span}. {per_month}")
+
+
 def _print_reports(reports: list[SourceReport]) -> None:
     table = Table("source", "account", "status", "detail")
     colors = {"ok": "green", "stale": "yellow", "unavailable": "red"}

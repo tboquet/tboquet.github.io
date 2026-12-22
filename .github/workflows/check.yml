@@ -42,3 +42,10 @@ jobs:
               n = sum(d[s["name"]] for d in snap["days"])
               print(f"::notice title={s['name']} {s['account']}::{s['status']}, {n} contributions in the last year")
           PY
+          uv run --frozen mosaic coverage "$RUNNER_TEMP/c.json" --github-actions
+      - name: Coverage of the published snapshot, for comparison
+        run: |
+          git fetch --depth=1 origin contributions-data
+          git show FETCH_HEAD:contributions.json > "$RUNNER_TEMP/live.json"
+          cd tools/mosaic && uv run --frozen mosaic coverage "$RUNNER_TEMP/live.json" --github-actions \
+            | sed 's/title=\(github\|gitlab\) coverage/title=published \1 coverage/'
