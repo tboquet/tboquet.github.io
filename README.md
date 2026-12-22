@@ -35,16 +35,12 @@ When a source fails, the snapshot keeps that source's last known counts and mark
 instead of dropping it to zero; with several GitLab accounts, each falls back to its own counts.
 A GitLab token must belong to the configured user, or the account is skipped. A self-hosted GitLab
 appears in the public snapshot only as "self-hosted GitLab N", and error details go to the workflow
-log, not the snapshot.
+log, not the snapshot. The last published snapshot lives on the `contributions-data` branch, written
+only after a deploy succeeds; its updates also keep GitHub from switching the schedule off after 60
+quiet days.
 
 GitLab's events API leaves out merge request events, so the fetcher adds the merge requests the
-user opened. Merges and approvals are still not counted, so GitLab totals run a little low. The last published snapshot lives on the `contributions-data` branch, written only after a
-deploy succeeds; its updates also keep GitHub from switching the schedule off after 60 quiet days.
-
-### One-time setup
-
-In **Settings → Pages**, set **Source** to **GitHub Actions**. Until then GitHub serves `master`
-as-is: the page works, with live GitHub counts and the seed snapshot.
+user opened. Merges and approvals are still not counted, so GitLab totals run a little low.
 
 ## Working on it
 
