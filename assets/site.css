@@ -238,7 +238,6 @@ h1 {
 }
 .principles p { margin: 0; font-size: clamp(1.5rem, 3.6vw, 2.5rem); line-height: 1.2; letter-spacing: -0.02em; max-width: 26ch; }
 .principles em { font-style: normal; background: linear-gradient(transparent 62%, color-mix(in oklab, var(--gh) 22%, transparent) 62%); }
-.principles p.small { margin-top: 1rem; font-size: 1rem; line-height: 1.6; letter-spacing: 0; color: var(--ink-2); max-width: var(--measure); }
 
 /* Art */
 
