@@ -79,9 +79,23 @@ a:hover { text-decoration-thickness: 2px; }
   font: 500 0.8125rem/1 var(--mono);
   letter-spacing: 0.02em;
 }
-.top nav { display: flex; gap: clamp(0.9rem, 2.5vw, 1.75rem); }
-.top nav a { text-decoration: none; color: var(--ink-2); }
-.top nav a:hover { color: var(--ink); }
+.top nav { display: flex; gap: clamp(1.1rem, 2.5vw, 1.75rem); }
+/* Hover and keyboard focus show the section labels' green square beside the link. It sits outside
+   the text box and only scales, so the menu never shifts. */
+.top nav a { position: relative; text-decoration: none; color: var(--ink-2); transition: color 0.15s ease; }
+.top nav a::before {
+  content: "";
+  position: absolute;
+  top: 50%; left: -0.95em;
+  width: 0.6em; height: 0.6em;
+  margin-top: -0.3em;
+  background: var(--l3);
+  transform: scale(0);
+  transition: transform 0.15s ease;
+}
+.top nav a:hover, .top nav a:focus-visible { color: var(--ink); }
+.top nav a:hover::before, .top nav a:focus-visible::before { transform: scale(1); }
+@media (prefers-reduced-motion: reduce) { .top nav a, .top nav a::before { transition: none; } }
 
 .mark { display: inline-flex; align-items: center; gap: 0.6rem; text-decoration: none; }
 .mark__grid {
