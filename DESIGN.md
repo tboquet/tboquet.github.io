@@ -16,8 +16,10 @@ ten seconds gets role, scale and results; a search engine gets the same in plain
   data, which is the recursive part.
 - **GitHub's greens, GitLab's layout.** The mosaic uses GitHub's contribution colours so it sits
   well next to GitHub's own calendar, with GitLab's month and weekday labels. Elsewhere the greens
-  mark only the small square on section labels and the highlight in the principles line.
-- **Restraint in motion.** Only a hover on a day moves, and it stops under reduced motion.
+  mark only the small square on section labels, the same square beside a menu link on hover or
+  focus, and the highlight in the principles line.
+- **Restraint in motion.** Only a hover on a day and the menu's square move, and both stop under
+  reduced motion.
 
 ## What the research said
 
