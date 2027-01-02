@@ -1,0 +1,9 @@
+light 1280: before choice google requests=0 bar=true
+after allow: requests=["https://www.googletagmanager.com/gtag/js"] store=granted label=Analytics: on. Change
+dataLayer: [["consent","default",{"ad_storage":"denied","ad_user_data":"denied","ad_personalization":"denied","analytics_storage":"denied"}],["consent","update",{"analytics_storage":"granted"}],["js","2027-01-02T00:35:52.092Z"],["config","G-TEST12345",{"allow_google_signals":false,"allow_ad_personalization_signals":false}],["event","section_view",{"section_name":"hero"}],["event","section_view",{"section_name":"activity"}],["event","section_view",{"section_name":"work"}],["event","section_view",{"section_name":"art"}],["event","section_view",{"section_name":"path"}]]
+reload: bar=false label=Analytics: on. Change
+after deny: store=denied label=Analytics: off. Change
+light 390: before choice google requests=0 bar=true
+dark 1280: before choice google requests=0 bar=true
+dark 390: before choice google requests=0 bar=true
+empty id: requests=0 bar=false link=0
