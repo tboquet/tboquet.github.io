@@ -338,7 +338,7 @@ h1 {
 
 .foot__link, .consent button { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .foot__link:hover, .consent button:hover { text-decoration-thickness: 2px; }
-.consent { position: fixed; inset: auto 0 0 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; padding: 0.9rem var(--gutter); background: var(--paper); border-top: 1px solid var(--rule); font: 400 0.75rem/1.5 var(--mono); color: var(--ink-2); }
+.consent { position: fixed; inset: auto 0 0 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; padding: 0.9rem max(var(--gutter), calc((100% - var(--wide)) / 2 + var(--gutter))); background: var(--paper); border-top: 1px solid var(--rule); font: 400 0.75rem/1.5 var(--mono); color: var(--ink-2); }
 .consent[hidden] { display: none; }
 .consent p { margin: 0; max-width: 80ch; }
 .consent__actions { display: flex; gap: 1.25rem; }

@@ -59,14 +59,19 @@
     tracking = true;
     const seen = new Set();
     if ("IntersectionObserver" in window) {
+      // A section counts once it stays on screen for a second, so a jump from the menu
+      // does not count every section it scrolls past.
+      const timers = new Map();
       const io = new IntersectionObserver((entries) => {
         for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          const name = e.target.id || e.target.className.split(" ")[0] || "section";
-          if (seen.has(name)) continue;
-          seen.add(name);
-          gtag("event", "section_view", { section_name: name });
-          io.unobserve(e.target);
+          const el = e.target;
+          if (!e.isIntersecting) { clearTimeout(timers.get(el)); timers.delete(el); continue; }
+          if (timers.has(el)) continue;
+          timers.set(el, setTimeout(() => {
+            const name = el.id || el.className.split(" ")[0] || "section";
+            if (!seen.has(name)) { seen.add(name); gtag("event", "section_view", { section_name: name }); }
+            io.unobserve(el);
+          }, 1000));
         }
       }, { threshold: 0.35 });
       document.querySelectorAll("main > section").forEach((s) => io.observe(s));
