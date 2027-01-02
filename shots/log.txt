@@ -1,9 +1,13 @@
-light 1280: before choice google requests=0 bar=true
-after allow: requests=["https://www.googletagmanager.com/gtag/js"] store=granted label=Analytics: on. Change
-dataLayer: [["consent","default",{"ad_storage":"denied","ad_user_data":"denied","ad_personalization":"denied","analytics_storage":"denied"}],["consent","update",{"analytics_storage":"granted"}],["js","2027-01-02T01:00:05.732Z"],["config","G-TEST12345",{"allow_google_signals":false,"allow_ad_personalization_signals":false}]]
-reload: bar=false label=Analytics: on. Change
-after deny: store=denied label=Analytics: off. Change
-light 390: before choice google requests=0 bar=true
-dark 1280: before choice google requests=0 bar=true
-dark 390: before choice google requests=0 bar=true
-empty id: requests=0 bar=false link=0
+light 1280: on load google=["https://www.googletagmanager.com/gtag/js"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
+light 390: on load google=["https://www.googletagmanager.com/gtag/js"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
+dark 1280: on load google=["https://www.googletagmanager.com/gtag/js"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
+dark 390: on load google=["https://www.googletagmanager.com/gtag/js"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
+consent on load: [["consent","default",{"ad_storage":"denied","ad_user_data":"denied","ad_personalization":"denied","analytics_storage":"granted"}],["consent","update",{"analytics_storage":"granted"}]]
+config: [["config","G-TEST12345",{"allow_google_signals":false,"allow_ad_personalization_signals":false}]]
+events: [["event","section_view",{"section_name":"hero"}],["event","section_view",{"section_name":"activity"}],["event","section_view",{"section_name":"path"}]]
+after turn off: store=off cookies="" disabled=true line="Google Analytics is off in this browser. Turn it on" focus=foot__link
+other tab: disabled=true line="Google Analytics is off in this browser. Turn it on"
+reload while off: google=[] line="Google Analytics is off in this browser. Turn it on" consent=[["consent","default",{"ad_storage":"denied","ad_user_data":"denied","ad_personalization":"denied","analytics_storage":"denied"}]]
+turn back on: google=["https://www.googletagmanager.com/gtag/js"] store=null line="This page counts visits with Google Analytics. Turn it off"
+other tab: disabled=false line="This page counts visits with Google Analytics. Turn it off"
+empty id: google=0 line=0 dataLayer=undefined
