@@ -2,9 +2,10 @@ MOSAIC := uv run --project tools/mosaic --frozen
 
 .PHONY: check fix serve snapshot
 
-check: ## Lint, type-check and test the fetcher; syntax-check the page script
+check: ## Lint, type-check and test the fetcher; syntax-check the page scripts
 	cd tools/mosaic && uv run --frozen ruff format --check . && uv run --frozen ruff check . && uv run --frozen mypy src tests && uv run --frozen pytest -q
 	node --check assets/mosaic.js
+	node --check assets/analytics.js
 	python3 -c "import json; json.load(open('data/contributions.json'))"
 
 fix: ## Apply ruff's fixes and formatting

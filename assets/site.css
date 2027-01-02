@@ -332,9 +332,19 @@ h1 {
 
 .foot { padding-block: 2rem 3rem; font: 400 0.75rem/1.5 var(--mono); color: var(--ink-2); border-top: 1px solid var(--rule); }
 .foot p { margin: 0; }
+.foot p + p { margin-top: 0.25rem; }
+
+/* Analytics choice: one quiet line in the footer's type, shown only when a measurement ID is set. */
+
+.foot__link, .consent button { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.foot__link:hover, .consent button:hover { text-decoration-thickness: 2px; }
+.consent { position: fixed; inset: auto 0 0 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; padding: 0.9rem var(--gutter); background: var(--paper); border-top: 1px solid var(--rule); font: 400 0.75rem/1.5 var(--mono); color: var(--ink-2); }
+.consent[hidden] { display: none; }
+.consent p { margin: 0; max-width: 80ch; }
+.consent__actions { display: flex; gap: 1.25rem; }
 
 @media print {
-  .top nav, .activity, .skip { display: none; }
+  .top nav, .activity, .skip, .consent, .foot__link { display: none; }
   body { background: #fff; color: #000; font-size: 11pt; }
   main > section { padding-block: 1.5rem; break-inside: avoid; }
   a { text-decoration: none; }
