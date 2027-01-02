@@ -1,7 +1,8 @@
 # tboquet.github.io
 
 The personal page of [tboquet](https://github.com/tboquet), served by GitHub Pages at
-<https://tboquet.github.io/>. Plain HTML, CSS and one script; no framework or build step.
+<https://tboquet.github.io/>. Plain HTML, CSS and two scripts, with no framework. The Pages build
+only adds the contribution snapshot and fills a few facts into the HTML.
 
 ## The contribution mosaic
 
@@ -69,6 +70,26 @@ What it records:
 
 In Google Analytics, register `section_name` and `link_text` as event-scoped custom dimensions to
 see them in reports.
+
+## Search and AI answers
+
+The page is plain HTML, so search engines and AI agents can read it without running scripts. The
+build fills in the activity numbers and the footer year from the last sync, which the browser script
+otherwise draws, and the date the page content last changed. Google's AI features use the normal Search index: the page must be indexed and eligible for a
+snippet, and no special markup is needed. Steps that only the account owner can take:
+
+- **Google Search Console:** add `https://tboquet.github.io/` with the HTML tag method and paste the
+  `<meta name="google-site-verification">` line where the comment in `index.html` marks. Then submit
+  `sitemap.xml`, request indexing for the home page, and check the generative AI setting and report.
+- **Bing Webmaster Tools:** import the site from Search Console. Bing's index feeds Microsoft Copilot
+  and some other AI search tools.
+- **Links from tboquet's profiles:** the website field on the GitHub and LinkedIn profiles, and this
+  repository's description and website, should point to `https://tboquet.github.io/`.
+- **AI traffic in Analytics:** in GA4, add a custom channel group with an "AI assistants" channel
+  above Referral, whose session source partially matches the regex
+  `chatgpt\.com|chat\.openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com`.
+  Linking Search Console to GA4 also adds its Generative AI report, on clicks from Google's AI
+  features.
 
 ## Working on it
 

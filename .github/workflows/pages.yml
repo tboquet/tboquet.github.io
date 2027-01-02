@@ -27,6 +27,9 @@ jobs:
       changed: ${{ steps.decide.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the page's modified date comes from its last change on master
+          filter: blob:none
 
       - uses: astral-sh/setup-uv@v6
 
@@ -84,7 +87,13 @@ jobs:
         if: steps.decide.outputs.deploy == 'true'
         run: |
           mkdir _site
-          cp -r index.html 404.html robots.txt sitemap.xml .nojekyll assets data _site/
+          cp -r index.html 404.html robots.txt sitemap.xml llms.txt .nojekyll assets data _site/
+          # Readers that don't run scripts (crawlers, AI agents) get the activity numbers and modified date too.
+          # First parent: the date a change reached master, in UTC, not when its branch commit was made.
+          modified=$(TZ=UTC git log -1 --first-parent --date=format-local:%Y-%m-%d --format=%cd -- index.html)
+          (cd tools/mosaic && uv run --frozen mosaic page "$GITHUB_WORKSPACE/data/contributions.json" \
+            --html "$GITHUB_WORKSPACE/_site/index.html" --sitemap "$GITHUB_WORKSPACE/_site/sitemap.xml" \
+            --modified "$modified")
           # tboquet/tboquet copies mosaic-auto.svg into its profile README.
           (cd tools/mosaic && uv run --frozen mosaic svg "$GITHUB_WORKSPACE/data/contributions.json" --out-dir "$GITHUB_WORKSPACE/_site")
 
