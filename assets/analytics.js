@@ -144,4 +144,14 @@
   setLabel();
   if (choice === "granted") load();
   else if (choice !== "denied") ask(false);
+
+  // A choice made in another tab applies here too, so turning analytics off stops it everywhere.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY) return;
+    choice = e.newValue;
+    if (bar && !bar.hidden) hide();
+    if (choice === "granted") load();
+    else stop();
+    setLabel();
+  });
 })();
