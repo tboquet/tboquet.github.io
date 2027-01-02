@@ -31,14 +31,15 @@
   function start() {
     window["ga-disable-" + ID] = false;
     gtag("consent", "update", { analytics_storage: "granted" });
-    if (loaded) return;
-    loaded = true;
-    gtag("js", new Date());
-    gtag("config", ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
-    const s = document.createElement("script");
-    s.async = true;
-    s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(ID);
-    document.head.appendChild(s);
+    if (!loaded) {
+      loaded = true;
+      gtag("js", new Date());
+      gtag("config", ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
+      const s = document.createElement("script");
+      s.async = true;
+      s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(ID);
+      document.head.appendChild(s);
+    }
     track();
   }
 
@@ -61,14 +62,17 @@
   // Custom events stop as soon as analytics is turned off, not only once Google's flag is read.
   const send = (name, params) => { if (off) return false; gtag("event", name, params); return true; };
   let tracking = false;
+  let rescan = () => {};
   function track() {
-    if (tracking) return;
+    // Turned back on: look again at the sections already on screen, so they still count.
+    if (tracking) { rescan(); return; }
     tracking = true;
     const seen = new Set();
     if ("IntersectionObserver" in window) {
       // A section counts once it stays on screen for a second, so a jump from the menu
       // does not count every section it scrolls past.
       const timers = new Map();
+      const counted = new Set();
       const io = new IntersectionObserver((entries) => {
         for (const e of entries) {
           const el = e.target;
@@ -82,11 +86,15 @@
             if (off) return; // count it later if analytics is turned back on
             const name = el.id || el.className.split(" ")[0] || "section";
             if (!seen.has(name)) { seen.add(name); send("section_view", { section_name: name }); }
+            counted.add(el);
             io.unobserve(el);
           }, 1000));
         }
       }, { threshold: [0, 0.1, 0.2, 0.35, 0.5, 0.75, 1] });
-      document.querySelectorAll("main > section").forEach((s) => io.observe(s));
+      const sections = Array.from(document.querySelectorAll("main > section"));
+      sections.forEach((s) => io.observe(s));
+      // Observing a section again reports whether it is on screen now.
+      rescan = () => sections.filter((s) => !counted.has(s)).forEach((s) => { io.unobserve(s); io.observe(s); });
     }
     document.querySelectorAll(".top nav a").forEach((a) => {
       a.addEventListener("click", () => send("nav_click", { link_text: a.textContent.trim() }));
