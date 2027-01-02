@@ -67,6 +67,11 @@ jobs:
             await p.waitForTimeout(1500);
             await p.click('.top nav a');
             log.push(`events after turn off: ${await p.evaluate(() => window.dataLayer.filter(a => a[0] === 'event').length) - before}`);
+            await p.click('.foot__link');
+            await p.waitForTimeout(1500);
+            log.push('events after turn back on: ' + await p.evaluate((n) => JSON.stringify(window.dataLayer.filter(a => a[0] === 'event').slice(n).map(a => Array.from(a))), before));
+            await p.click('.foot__link');
+            await p.waitForTimeout(300);
             await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
             await p.waitForTimeout(300);
             await p.screenshot({ path: `${out}/light-1280-off.png` });
