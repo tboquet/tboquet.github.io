@@ -43,6 +43,33 @@ quiet days.
 The fetcher also reads the merge requests the user opened, and counts each one once, whether or not
 GitLab's events list already has it.
 
+## Analytics
+
+`assets/analytics.js` adds Google Analytics 4 once a measurement ID is set. The ID is the one value
+to fill in: `<meta name="ga-measurement-id" content="G-...">` in `index.html`. Only a GA4 ID that
+starts with `G-` counts. While it is empty, the script stops at once: no Google script, no cookie
+and no footer line.
+
+With an ID, analytics starts with the page and nothing asks the visitor first. A line in the footer
+says that the page counts visits with Google Analytics, with a button to turn it off. Turning it off
+removes the `_ga` cookies and reloads the page at the same place, so Google's tag does not load
+until the visitor turns it back on. The choice is kept in that browser, in every open tab. If the
+browser blocks storage, the page does not reload: it stops the cookies and custom events for that
+visit only. Advertising storage, Google signals and ad personalization stay off.
+
+What it records:
+
+- **Page views, 90% scrolls and outbound link clicks**, from GA4's enhanced measurement (on by
+  default for a web data stream). The menu jumps to sections on the same page; if they show up as
+  extra page views, turn off "Page changes based on browser history events" in the stream's
+  enhanced measurement settings.
+- **`section_view`** with `section_name`, once per section per visit.
+- **`nav_click`** with `link_text`, for the menu at the top.
+- **`mosaic_explore`**, the first time a visitor hovers or focuses the mosaic.
+
+In Google Analytics, register `section_name` and `link_text` as event-scoped custom dimensions to
+see them in reports.
+
 ## Working on it
 
 ```bash

@@ -332,9 +332,15 @@ h1 {
 
 .foot { padding-block: 2rem 3rem; font: 400 0.75rem/1.5 var(--mono); color: var(--ink-2); border-top: 1px solid var(--rule); }
 .foot p { margin: 0; }
+.foot p + p { margin-top: 0.25rem; }
+
+/* Analytics line: shown only when a measurement ID is set. */
+
+.foot__link { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.foot__link:hover { text-decoration-thickness: 2px; }
 
 @media print {
-  .top nav, .activity, .skip { display: none; }
+  .top nav, .activity, .skip, .foot__analytics { display: none; }
   body { background: #fff; color: #000; font-size: 11pt; }
   main > section { padding-block: 1.5rem; break-inside: avoid; }
   a { text-decoration: none; }
