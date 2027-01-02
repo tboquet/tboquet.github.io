@@ -103,13 +103,20 @@
     bar.className = "consent";
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Analytics choice");
+    // The question goes into a polite live region after the bar is in the page, so screen readers
+    // announce it without taking focus away from the page on arrival.
     bar.innerHTML =
-      '<p>May I count your visit with Google Analytics? It sets cookies and tells Google, outside Quebec, which parts of this page you see and which links you follow. Nothing is sent unless you allow it.</p>' +
+      '<p aria-live="polite" data-question></p>' +
       '<p class="consent__actions"><button type="button" data-allow>Allow</button> <button type="button" data-deny>No thanks</button></p>';
     bar.querySelector("[data-allow]").addEventListener("click", () => { remember("granted"); hide(); load(); setLabel(); });
     bar.querySelector("[data-deny]").addEventListener("click", () => { remember("denied"); hide(); stop(); setLabel(); });
     document.body.appendChild(bar);
     show(focus);
+    setTimeout(() => {
+      bar.querySelector("[data-question]").textContent =
+        "May I count your visit with Google Analytics? It sets cookies and tells Google, outside Quebec, which parts of this page you see and which links you follow. Nothing is sent unless you allow it.";
+      if (!bar.hidden) document.body.style.paddingBottom = bar.offsetHeight + "px"; // the text sets the height
+    }, 100);
   }
   // Keep the end of the page clear of the bar while it shows.
   function show(focus) {
@@ -144,4 +151,14 @@
   setLabel();
   if (choice === "granted") load();
   else if (choice !== "denied") ask(false);
+
+  // A choice made in another tab applies here too, so turning analytics off stops it everywhere.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY) return;
+    choice = e.newValue;
+    if (bar && !bar.hidden) hide();
+    if (choice === "granted") load();
+    else stop();
+    setLabel();
+  });
 })();
