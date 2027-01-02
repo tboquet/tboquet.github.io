@@ -12,8 +12,9 @@
   const KEY = "analytics"; // "off" once the visitor turns it off, kept in this browser only
   let off = false;
   try { off = localStorage.getItem(KEY) === "off"; } catch { /* storage blocked */ }
+  let kept = true; // false when the browser would not keep the choice past this visit
   const remember = (v) => {
-    try { if (v) localStorage.setItem(KEY, "off"); else localStorage.removeItem(KEY); } catch { /* private mode */ }
+    try { if (v) localStorage.setItem(KEY, "off"); else localStorage.removeItem(KEY); kept = true; } catch { kept = false; }
   };
 
   window.dataLayer = window.dataLayer || [];
@@ -57,6 +58,8 @@
 
   // Page views and outbound link clicks come from GA4's enhanced measurement.
   // These add which sections people reach, the menu links they use and whether they explore the mosaic.
+  // Custom events stop as soon as analytics is turned off, not only once Google's flag is read.
+  const send = (name, params) => { if (off) return false; gtag("event", name, params); return true; };
   let tracking = false;
   function track() {
     if (tracking) return;
@@ -75,8 +78,10 @@
           if (!onScreen) { clearTimeout(timers.get(el)); timers.delete(el); continue; }
           if (timers.has(el)) continue;
           timers.set(el, setTimeout(() => {
+            timers.delete(el);
+            if (off) return; // count it later if analytics is turned back on
             const name = el.id || el.className.split(" ")[0] || "section";
-            if (!seen.has(name)) { seen.add(name); gtag("event", "section_view", { section_name: name }); }
+            if (!seen.has(name)) { seen.add(name); send("section_view", { section_name: name }); }
             io.unobserve(el);
           }, 1000));
         }
@@ -84,12 +89,12 @@
       document.querySelectorAll("main > section").forEach((s) => io.observe(s));
     }
     document.querySelectorAll(".top nav a").forEach((a) => {
-      a.addEventListener("click", () => gtag("event", "nav_click", { link_text: a.textContent.trim() }));
+      a.addEventListener("click", () => send("nav_click", { link_text: a.textContent.trim() }));
     });
     const grid = document.querySelector("[data-grid]");
     if (grid) {
       const once = () => {
-        gtag("event", "mosaic_explore");
+        if (!send("mosaic_explore")) return;
         grid.removeEventListener("pointerover", once);
         grid.removeEventListener("focusin", once);
       };
@@ -103,7 +108,7 @@
   let toggle = null;
   function setLine() {
     if (!text) return;
-    text.textContent = off ? "Google Analytics is off in this browser. " : "This page counts visits with Google Analytics. ";
+    text.textContent = off ? (kept ? "Google Analytics is off in this browser. " : "Google Analytics is off for this visit. ") : "This page counts visits with Google Analytics. ";
     toggle.textContent = off ? "Turn it on" : "Turn it off";
   }
   function apply(nextOff) {

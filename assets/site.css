@@ -336,7 +336,7 @@ h1 {
 
 /* Analytics line: shown only when a measurement ID is set. */
 
-.foot__link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.foot__link { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .foot__link:hover { text-decoration-thickness: 2px; }
 
 @media print {

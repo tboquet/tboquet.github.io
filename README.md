@@ -46,7 +46,7 @@ GitLab's events list already has it.
 ## Analytics
 
 `assets/analytics.js` adds Google Analytics 4 once a measurement ID is set. The ID is the one value
-to fill in: `<meta name="ga-measurement-id" content="G-...">` in `index.html`. While it is empty,
+to fill in: `<meta name="ga-measurement-id" content="G-...">` in `index.html`. Only a GA4 ID that starts with `G-` counts. While it is empty,
 the script stops at once: no Google script, no cookie and no footer line.
 
 With an ID, analytics starts with the page and nothing asks the visitor first. A line in the footer
