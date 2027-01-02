@@ -24,47 +24,62 @@ jobs:
           const out = process.env.GITHUB_WORKSPACE + '/shots';
           const log = [];
           const b = await chromium.launch();
-          async function page(ctxOpts) {
-            const ctx = await b.newContext(ctxOpts);
+          async function setup(ctx) {
             const p = await ctx.newPage();
             const reqs = [];
             p.on('request', r => { if (/google/.test(r.url())) reqs.push(r.url().split('?')[0]); });
             await p.route('**/github-contributions-api.jogruber.de/**', r => r.abort());
             await p.route('**/*google*/**', r => r.abort());
-            return { ctx, p, reqs };
+            return { p, reqs };
           }
+          const consent = (p) => p.evaluate(() => JSON.stringify(window.dataLayer.filter(a => a[0] === 'consent').map(a => Array.from(a))));
+          const line = (p) => p.textContent('.foot__analytics');
           for (const scheme of ['light', 'dark']) {
             for (const w of [1280, 390]) {
-              const { ctx, p, reqs } = await page({ viewport: { width: w, height: 800 }, colorScheme: scheme, deviceScaleFactor: 2 });
+              const ctx = await b.newContext({ viewport: { width: w, height: 800 }, colorScheme: scheme, deviceScaleFactor: 2 });
+              const { p, reqs } = await setup(ctx);
               await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
-              await p.screenshot({ path: `${out}/${scheme}-${w}-notice.png` });
-              log.push(`${scheme} ${w}: before choice google requests=${reqs.length} bar=${await p.isVisible('.consent')}`);
-              if (scheme === 'light' && w === 1280) {
-                await p.click('[data-allow]');
-                await p.waitForTimeout(500);
-                const dl = await p.evaluate(() => JSON.stringify(window.dataLayer.map(a => Array.from(a).slice(0, 2))));
-                log.push(`after allow: requests=${JSON.stringify(reqs)} store=${await p.evaluate(() => localStorage.getItem('analytics-consent'))} label=${await p.textContent('.foot__link')}`);
-                await p.evaluate(() => document.querySelector('#path').scrollIntoView());
-                await p.waitForTimeout(600);
-                log.push('dataLayer: ' + await p.evaluate(() => JSON.stringify(window.dataLayer.map(a => Array.from(a).slice(0, 3)))));
-                await p.reload({ waitUntil: 'networkidle' });
-                log.push(`reload: bar=${await p.isVisible('.consent')} label=${await p.textContent('.foot__link')}`);
-                await p.click('.foot__link');
-                await p.click('[data-deny]');
-                log.push(`after deny: store=${await p.evaluate(() => localStorage.getItem('analytics-consent'))} label=${await p.textContent('.foot__link')}`);
-                await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-                await p.waitForTimeout(300);
-                await p.screenshot({ path: `${out}/${scheme}-${w}-footer.png` });
-              }
+              log.push(`${scheme} ${w}: on load google=${JSON.stringify(reqs)} banner=${await p.locator('.consent').count()} line="${await line(p)}"`);
+              await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+              await p.waitForTimeout(300);
+              await p.screenshot({ path: `${out}/${scheme}-${w}-footer.png` });
               await ctx.close();
             }
           }
-          // With the ID empty: no request, no bar, no footer link.
-          const { ctx, p, reqs } = await page({ viewport: { width: 1280, height: 800 } });
-          await p.route('http://localhost:8000/', r => r.fulfill({ contentType: 'text/html', body: fs.readFileSync('/tmp/empty-index.html', 'utf8') }));
-          await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
-          log.push(`empty id: requests=${reqs.length} bar=${await p.isVisible('.consent')} link=${await p.locator('.foot__link').count()}`);
-          await ctx.close();
+          {
+            const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+            const { p, reqs } = await setup(ctx);
+            const other = await setup(ctx);
+            await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
+            await other.p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
+            log.push('consent on load: ' + await consent(p));
+            log.push('config: ' + await p.evaluate(() => JSON.stringify(window.dataLayer.filter(a => a[0] === 'config').map(a => Array.from(a)))));
+            await p.evaluate(() => document.querySelector('#path').scrollIntoView());
+            await p.waitForTimeout(1500);
+            log.push('events: ' + await p.evaluate(() => JSON.stringify(window.dataLayer.filter(a => a[0] === 'event').map(a => Array.from(a)))));
+            await p.evaluate(() => { document.cookie = '_ga=GA1.1.1; path=/'; document.cookie = '_ga_TEST12345=GS1; path=/'; });
+            await p.click('.foot__link');
+            await p.waitForTimeout(300);
+            log.push(`after turn off: store=${await p.evaluate(() => localStorage.getItem('analytics'))} cookies="${await p.evaluate(() => document.cookie)}" disabled=${await p.evaluate(() => window['ga-disable-G-TEST12345'])} line="${await line(p)}" focus=${await p.evaluate(() => document.activeElement.className)}`);
+            log.push(`other tab: disabled=${await other.p.evaluate(() => window['ga-disable-G-TEST12345'])} line="${await line(other.p)}"`);
+            await p.screenshot({ path: `${out}/light-1280-off.png` });
+            reqs.length = 0;
+            await p.reload({ waitUntil: 'networkidle' });
+            log.push(`reload while off: google=${JSON.stringify(reqs)} line="${await line(p)}" consent=${await consent(p)}`);
+            await p.click('.foot__link');
+            await p.waitForTimeout(500);
+            log.push(`turn back on: google=${JSON.stringify(reqs)} store=${await p.evaluate(() => localStorage.getItem('analytics'))} line="${await line(p)}"`);
+            log.push(`other tab: disabled=${await other.p.evaluate(() => window['ga-disable-G-TEST12345'])} line="${await line(other.p)}"`);
+            await ctx.close();
+          }
+          {
+            const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+            const { p, reqs } = await setup(ctx);
+            await p.route('http://localhost:8000/', r => r.fulfill({ contentType: 'text/html', body: fs.readFileSync('/tmp/empty-index.html', 'utf8') }));
+            await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
+            log.push(`empty id: google=${reqs.length} line=${await p.locator('.foot__analytics').count()} dataLayer=${await p.evaluate(() => typeof window.dataLayer)}`);
+            await ctx.close();
+          }
           await b.close();
           fs.writeFileSync(out + '/log.txt', log.join('\n') + '\n');
           JS
