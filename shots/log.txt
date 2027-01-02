@@ -1,6 +1,6 @@
-hits while on: 4
-  https://www.google-analytics.com/g/collect en=page_view
-  https://www.google.com/g/collect en=page_view
-  https://www.google-analytics.com/g/collect en= body=en=section_view&_ee=1&ep.section_name=hero&_et=846 en=section_view&_ee=1&ep.section_name=activity&_et=2 en=section_view&_ee=1&ep.section_name=path&_et=4093
-  https://www.google.com/g/collect en= body=en=section_view&_ee=1&ep.section_name=hero&_et=846 en=section_view&_ee=1&ep.section_name=activity&_et=2 en=section_view&_ee=1&ep.section_name=path&_et=4093
-hits after turn off: 0
+on: tags=2 hits=4 cookies="_ga=GA1.1.1579316845.1798860477; _ga_NNDY8KPJRZ=GS2.1.s1798860476$o1$g1$t1798860478$j58$l0$h0"
+after turn off: reloaded, scroll before=4149 after=4149 focus=foot__link store=off cookies="" line="Google Analytics is off in this browser. Turn it on"
+other tab: line="Google Analytics is off in this browser. Turn it on" gtag defined=false
+while off in both tabs: tags=0 hits=[]
+turn back on: tags=2 hits=["page_view","page_view","page_view","page_view"] store=null line="This page counts visits with Google Analytics. Turn it off"
+other tab: line="This page counts visits with Google Analytics. Turn it off"
