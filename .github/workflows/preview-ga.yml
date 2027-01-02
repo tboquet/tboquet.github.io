@@ -24,74 +24,33 @@ jobs:
           const out = process.env.GITHUB_WORKSPACE + '/shots';
           const log = [];
           const b = await chromium.launch();
-          async function setup(ctx) {
-            const p = await ctx.newPage();
-            const reqs = [];
-            p.on('request', r => { if (/google/.test(r.url())) reqs.push(r.url()); });
-            await p.route('**/github-contributions-api.jogruber.de/**', r => r.abort());
-            await p.route('**/*google*/**', r => r.abort());
-            return { p, reqs };
-          }
-          const consent = (p) => p.evaluate(() => JSON.stringify(window.dataLayer.filter(a => a[0] === 'consent').map(a => Array.from(a))));
-          const line = (p) => p.textContent('.foot__analytics');
-          for (const scheme of ['light', 'dark']) {
-            for (const w of [1280, 390]) {
-              const ctx = await b.newContext({ viewport: { width: w, height: 800 }, colorScheme: scheme, deviceScaleFactor: 2 });
-              const { p, reqs } = await setup(ctx);
-              await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
-              log.push(`${scheme} ${w}: on load google=${JSON.stringify(reqs)} banner=${await p.locator('.consent').count()} line="${await line(p)}"`);
-              await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-              await p.waitForTimeout(300);
-              await p.screenshot({ path: `${out}/${scheme}-${w}-footer.png` });
-              await ctx.close();
-            }
-          }
-          {
-            const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
-            const { p, reqs } = await setup(ctx);
-            const other = await setup(ctx);
-            await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
-            await other.p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
-            log.push('consent on load: ' + await consent(p));
-            log.push('config: ' + await p.evaluate(() => JSON.stringify(window.dataLayer.filter(a => a[0] === 'config').map(a => Array.from(a)))));
-            await p.evaluate(() => document.querySelector('#path').scrollIntoView());
-            await p.waitForTimeout(1500);
-            log.push('events: ' + await p.evaluate(() => JSON.stringify(window.dataLayer.filter(a => a[0] === 'event').map(a => Array.from(a)))));
-            await p.evaluate(() => { document.cookie = '_ga=GA1.1.1; path=/'; document.cookie = '_ga_NNDY8KPJRZ=GS1; path=/'; });
-            await p.click('.foot__link');
-            await p.waitForTimeout(300);
-            log.push(`after turn off: store=${await p.evaluate(() => localStorage.getItem('analytics'))} cookies="${await p.evaluate(() => document.cookie)}" disabled=${await p.evaluate(() => window['ga-disable-G-NNDY8KPJRZ'])} line="${await line(p)}" focus=${await p.evaluate(() => document.activeElement.className)}`);
-            log.push(`other tab: disabled=${await other.p.evaluate(() => window['ga-disable-G-NNDY8KPJRZ'])} line="${await line(other.p)}"`);
-            const before = await p.evaluate(() => window.dataLayer.filter(a => a[0] === 'event').length);
-            await p.evaluate(() => document.querySelector('#work, #art, main > section:last-of-type').scrollIntoView());
-            await p.waitForTimeout(1500);
-            await p.click('.top nav a');
-            log.push(`events after turn off: ${await p.evaluate(() => window.dataLayer.filter(a => a[0] === 'event').length) - before}`);
-            await p.click('.foot__link');
-            await p.waitForTimeout(1500);
-            log.push('events after turn back on: ' + await p.evaluate((n) => JSON.stringify(window.dataLayer.filter(a => a[0] === 'event').slice(n).map(a => Array.from(a))), before));
-            await p.click('.foot__link');
-            await p.waitForTimeout(300);
-            await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-            await p.waitForTimeout(300);
-            await p.screenshot({ path: `${out}/light-1280-off.png` });
-            reqs.length = 0;
-            await p.reload({ waitUntil: 'networkidle' });
-            log.push(`reload while off: google=${JSON.stringify(reqs)} line="${await line(p)}" consent=${await consent(p)}`);
-            await p.click('.foot__link');
-            await p.waitForTimeout(500);
-            log.push(`turn back on: google=${JSON.stringify(reqs)} store=${await p.evaluate(() => localStorage.getItem('analytics'))} line="${await line(p)}"`);
-            log.push(`other tab: disabled=${await other.p.evaluate(() => window['ga-disable-G-NNDY8KPJRZ'])} line="${await line(other.p)}"`);
-            await ctx.close();
-          }
-          {
-            const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
-            const { p, reqs } = await setup(ctx);
-            await p.route('http://localhost:8000/', r => r.fulfill({ contentType: 'text/html', body: fs.readFileSync('/tmp/empty-index.html', 'utf8') }));
-            await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
-            log.push(`empty id: google=${reqs.length} line=${await p.locator('.foot__analytics').count()} dataLayer=${await p.evaluate(() => typeof window.dataLayer)}`);
-            await ctx.close();
-          }
+          const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+          const p = await ctx.newPage();
+          const hits = [];
+          // Let gtag.js run, but never let a hit reach Google, so no test visit counts.
+          await p.route('**/github-contributions-api.jogruber.de/**', r => r.abort());
+          await p.route(u => /google-analytics\.com|analytics\.google\.com|\/g\/collect|doubleclick/.test(u.href), r => { hits.push(r.request().url().split('?')[0] + ' en=' + (new URL(r.request().url()).searchParams.get('en') || '') + (r.request().postData() ? ' body=' + r.request().postData().slice(0, 200).replace(/\s+/g, ' ') : '')); r.abort(); });
+          await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
+          await p.waitForTimeout(3000);
+          await p.evaluate(() => document.querySelector('#path').scrollIntoView());
+          await p.waitForTimeout(3000);
+          log.push('hits while on: ' + hits.length);
+          hits.forEach(h => log.push('  ' + h));
+          const n = hits.length;
+          await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+          await p.waitForTimeout(500);
+          await p.click('.foot__link');
+          await p.waitForTimeout(500);
+          // Things that would fire enhanced measurement or custom events after turning off.
+          await p.evaluate(() => window.scrollTo(0, 0));
+          await p.waitForTimeout(500);
+          await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+          await p.click('.top nav a');
+          await p.evaluate(() => { const a = document.querySelector('a[href^="https://www.linkedin"], .links a'); a.target = ''; a.addEventListener('click', e => e.preventDefault()); a.click(); });
+          await p.evaluate(() => history.pushState({}, '', '/#x'));
+          await p.waitForTimeout(8000);
+          log.push('hits after turn off: ' + (hits.length - n));
+          hits.slice(n).forEach(h => log.push('  ' + h));
           await b.close();
           fs.writeFileSync(out + '/log.txt', log.join('\n') + '\n');
           JS
