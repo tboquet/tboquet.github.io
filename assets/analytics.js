@@ -46,7 +46,7 @@
   // Google documents its off switch as something set before the tag starts, so turning analytics
   // off also reloads the page: the new view never loads Google's tag.
   const PLACE = "analytics-scroll";
-  function stop(reload) {
+  function stop(reload, clicked) {
     window["ga-disable-" + ID] = true;
     gtag("consent", "update", { analytics_storage: "denied" });
     // Remove the cookies Google Analytics set on this site.
@@ -60,7 +60,7 @@
       });
     // Reload only when the browser keeps the choice; otherwise the reload would start analytics again.
     if (reload && loaded && kept) {
-      try { sessionStorage.setItem(PLACE, String(window.scrollY)); } catch { /* storage blocked */ }
+      try { sessionStorage.setItem(PLACE, window.scrollY + (clicked ? "|focus" : "")); } catch { /* storage blocked */ }
       location.reload();
     }
   }
@@ -127,20 +127,22 @@
     text.textContent = off ? (kept ? "Google Analytics is off in this browser. " : "Google Analytics is off for this visit. ") : "This page counts visits with Google Analytics. ";
     toggle.textContent = off ? "Turn it on" : "Turn it off";
   }
-  function apply(nextOff) {
+  function apply(nextOff, clicked) {
     off = nextOff;
     setLine();
-    if (off) stop(true); else start();
+    if (off) stop(true, clicked); else start();
   }
   const foot = document.querySelector(".foot");
   if (foot) {
     const p = document.createElement("p");
     p.className = "foot__analytics";
     text = document.createElement("span");
+    text.id = "analytics-state";
     toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "foot__link";
-    toggle.addEventListener("click", () => { remember(!off); apply(!off); });
+    toggle.setAttribute("aria-describedby", "analytics-state");
+    toggle.addEventListener("click", () => { remember(!off); apply(!off, true); });
     p.append(text, toggle);
     foot.appendChild(p);
   }
@@ -150,12 +152,14 @@
 
   // After the reload that turning it off causes, go back to where the visitor was.
   try {
-    const y = sessionStorage.getItem(PLACE);
-    if (y !== null) {
+    const saved = sessionStorage.getItem(PLACE);
+    if (saved !== null) {
       sessionStorage.removeItem(PLACE);
+      const [y, focus] = saved.split("|");
       window.addEventListener("load", () => {
         window.scrollTo(0, Number(y) || 0);
-        if (toggle) toggle.focus({ preventScroll: true });
+        // Only the tab where the visitor pressed the button gets focus back.
+        if (focus && toggle) toggle.focus({ preventScroll: true });
       }, { once: true });
     }
   } catch { /* storage blocked */ }
@@ -163,5 +167,12 @@
   // Turning it off in one tab stops it in the others too.
   window.addEventListener("storage", (e) => {
     if (e.key === KEY) apply(e.newValue === "off");
+  });
+  // A page brought back from the back/forward cache missed those events, so read the choice again.
+  window.addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    let now = off;
+    try { now = localStorage.getItem(KEY) === "off"; } catch { return; }
+    if (now !== off) apply(now);
   });
 })();
