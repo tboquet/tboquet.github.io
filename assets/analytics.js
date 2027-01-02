@@ -9,8 +9,9 @@
   if (!/^G-[A-Z0-9]+$/.test(ID)) return;
 
   const KEY = "analytics-consent"; // "granted" or "denied", kept in this browser only
-  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
-  const write = (v) => { try { localStorage.setItem(KEY, v); } catch { /* private mode */ } };
+  let choice = null;
+  try { choice = localStorage.getItem(KEY); } catch { /* storage blocked */ }
+  const remember = (v) => { choice = v; try { localStorage.setItem(KEY, v); } catch { /* private mode */ } };
 
   window.dataLayer = window.dataLayer || [];
   function gtag() { window.dataLayer.push(arguments); }
@@ -65,7 +66,10 @@
       const io = new IntersectionObserver((entries) => {
         for (const e of entries) {
           const el = e.target;
-          if (!e.isIntersecting) { clearTimeout(timers.get(el)); timers.delete(el); continue; }
+          // On screen means a third of the section, or a third of the screen for tall sections.
+          const onScreen = e.isIntersecting && (e.intersectionRatio >= 0.35 ||
+            (e.rootBounds && e.intersectionRect.height >= 0.35 * e.rootBounds.height));
+          if (!onScreen) { clearTimeout(timers.get(el)); timers.delete(el); continue; }
           if (timers.has(el)) continue;
           timers.set(el, setTimeout(() => {
             const name = el.id || el.className.split(" ")[0] || "section";
@@ -73,7 +77,7 @@
             io.unobserve(el);
           }, 1000));
         }
-      }, { threshold: 0.35 });
+      }, { threshold: [0, 0.1, 0.2, 0.35, 0.5, 0.75, 1] });
       document.querySelectorAll("main > section").forEach((s) => io.observe(s));
     }
     document.querySelectorAll(".top nav a").forEach((a) => {
@@ -93,25 +97,38 @@
 
   // The notice: one short line in the footer's type, at the bottom of the screen.
   let bar = null;
-  function ask() {
-    if (bar) { bar.hidden = false; return; }
+  function ask(focus) {
+    if (bar) { show(focus); return; }
     bar = document.createElement("div");
     bar.className = "consent";
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Analytics choice");
     bar.innerHTML =
-      '<p>May I count your visit with Google Analytics? It sets a cookie and tells Google which parts of this page you see and which links you follow. Nothing is sent unless you allow it.</p>' +
+      '<p>May I count your visit with Google Analytics? It sets cookies and tells Google, outside Quebec, which parts of this page you see and which links you follow. Nothing is sent unless you allow it.</p>' +
       '<p class="consent__actions"><button type="button" data-allow>Allow</button> <button type="button" data-deny>No thanks</button></p>';
-    bar.querySelector("[data-allow]").addEventListener("click", () => { write("granted"); bar.hidden = true; load(); setLabel(); });
-    bar.querySelector("[data-deny]").addEventListener("click", () => { write("denied"); bar.hidden = true; stop(); setLabel(); });
+    bar.querySelector("[data-allow]").addEventListener("click", () => { remember("granted"); hide(); load(); setLabel(); });
+    bar.querySelector("[data-deny]").addEventListener("click", () => { remember("denied"); hide(); stop(); setLabel(); });
     document.body.appendChild(bar);
+    show(focus);
+  }
+  // Keep the end of the page clear of the bar while it shows.
+  function show(focus) {
+    bar.hidden = false;
+    document.body.style.paddingBottom = bar.offsetHeight + "px";
+    if (focus) bar.querySelector("[data-allow]").focus();
+  }
+  function hide() {
+    const hadFocus = bar.contains(document.activeElement);
+    bar.hidden = true;
+    document.body.style.paddingBottom = "";
+    if (hadFocus && label) label.focus({ preventScroll: true });
   }
 
   // A footer link to change the choice later, as easy as giving it.
   let label = null;
   function setLabel() {
     if (!label) return;
-    label.textContent = read() === "granted" ? "Analytics: on. Change" : "Analytics: off. Change";
+    label.textContent = choice === "granted" ? "Analytics: on. Change" : "Analytics: off. Change";
   }
   const foot = document.querySelector(".foot");
   if (foot) {
@@ -119,13 +136,12 @@
     label = document.createElement("button");
     label.type = "button";
     label.className = "foot__link";
-    label.addEventListener("click", ask);
+    label.addEventListener("click", () => ask(true));
     p.appendChild(label);
     foot.appendChild(p);
   }
 
-  const choice = read();
-  if (choice === "granted") load();
-  else if (choice !== "denied") ask();
   setLabel();
+  if (choice === "granted") load();
+  else if (choice !== "denied") ask(false);
 })();

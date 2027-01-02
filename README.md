@@ -51,13 +51,15 @@ the script stops at once: no Google script, no cookie and no notice.
 
 With an ID, visitors see one line at the bottom of the screen asking whether I may count their visit.
 Nothing loads until they choose **Allow**, and **No thanks** is kept in their browser. A footer link
-lets them change the choice later; turning it off removes the `_ga` cookies. Advertising consent,
+lets them change the choice later; turning it off removes the `_ga` cookies. The notice says that Google receives the data outside Quebec, as Law 25 asks. Advertising consent,
 Google signals and ad personalization stay off.
 
 What it records:
 
-- **Page views, scrolls and outbound link clicks**, from GA4's enhanced measurement (on by default
-  for a web data stream).
+- **Page views, 90% scrolls and outbound link clicks**, from GA4's enhanced measurement (on by
+  default for a web data stream). The menu jumps to sections on the same page; if they show up as
+  extra page views, turn off "Page changes based on browser history events" in the stream's
+  enhanced measurement settings.
 - **`section_view`** with `section_name`, once per section per visit.
 - **`nav_click`** with `link_text`, for the menu at the top.
 - **`mosaic_explore`**, the first time a visitor hovers or focuses the mosaic.
