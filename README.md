@@ -51,7 +51,8 @@ the script stops at once: no Google script, no cookie and no footer line.
 
 With an ID, analytics starts with the page and nothing asks the visitor first. A line in the footer
 says that the page counts visits with Google Analytics, with a button to turn it off. Turning it off
-removes the `_ga` cookies and is kept in that browser, in every open tab. Advertising storage, Google
+removes the `_ga` cookies and reloads the page at the same place, so Google's tag does not load
+again. The choice is kept in that browser, in every open tab. Advertising storage, Google
 signals and ad personalization stay off.
 
 What it records:

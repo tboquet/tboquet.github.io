@@ -43,7 +43,10 @@
     track();
   }
 
-  function stop() {
+  // Google documents its off switch as something set before the tag starts, so turning analytics
+  // off also reloads the page: the new view never loads Google's tag.
+  const PLACE = "analytics-scroll";
+  function stop(reload) {
     window["ga-disable-" + ID] = true;
     gtag("consent", "update", { analytics_storage: "denied" });
     // Remove the cookies Google Analytics set on this site.
@@ -55,6 +58,11 @@
           document.cookie = n + "=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/" + d;
         }
       });
+    // Reload only when the browser keeps the choice; otherwise the reload would start analytics again.
+    if (reload && loaded && kept) {
+      try { sessionStorage.setItem(PLACE, String(window.scrollY)); } catch { /* storage blocked */ }
+      location.reload();
+    }
   }
 
   // Page views and outbound link clicks come from GA4's enhanced measurement.
@@ -121,8 +129,8 @@
   }
   function apply(nextOff) {
     off = nextOff;
-    if (off) stop(); else start();
     setLine();
+    if (off) stop(true); else start();
   }
   const foot = document.querySelector(".foot");
   if (foot) {
@@ -139,6 +147,18 @@
 
   setLine();
   if (!off) start();
+
+  // After the reload that turning it off causes, go back to where the visitor was.
+  try {
+    const y = sessionStorage.getItem(PLACE);
+    if (y !== null) {
+      sessionStorage.removeItem(PLACE);
+      window.addEventListener("load", () => {
+        window.scrollTo(0, Number(y) || 0);
+        if (toggle) toggle.focus({ preventScroll: true });
+      }, { once: true });
+    }
+  } catch { /* storage blocked */ }
 
   // Turning it off in one tab stops it in the others too.
   window.addEventListener("storage", (e) => {

@@ -25,32 +25,39 @@ jobs:
           const log = [];
           const b = await chromium.launch();
           const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
-          const p = await ctx.newPage();
           const hits = [];
-          // Let gtag.js run, but never let a hit reach Google, so no test visit counts.
-          await p.route('**/github-contributions-api.jogruber.de/**', r => r.abort());
-          await p.route(u => /google-analytics\.com|analytics\.google\.com|\/g\/collect|doubleclick/.test(u.href), r => { hits.push(r.request().url().split('?')[0] + ' en=' + (new URL(r.request().url()).searchParams.get('en') || '') + (r.request().postData() ? ' body=' + r.request().postData().slice(0, 200).replace(/\s+/g, ' ') : '')); r.abort(); });
-          await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
-          await p.waitForTimeout(3000);
-          await p.evaluate(() => document.querySelector('#path').scrollIntoView());
-          await p.waitForTimeout(3000);
-          log.push('hits while on: ' + hits.length);
-          hits.forEach(h => log.push('  ' + h));
-          const n = hits.length;
+          const tags = [];
+          async function open() {
+            const p = await ctx.newPage();
+            // Let gtag.js run, but never let a hit reach Google, so no test visit counts.
+            await p.route('**/github-contributions-api.jogruber.de/**', r => r.abort());
+            await p.route(u => /google-analytics\.com|analytics\.google\.com|\/g\/collect|doubleclick/.test(u.href), r => { hits.push(new URL(r.request().url()).searchParams.get('en') || 'batch'); r.abort(); });
+            p.on('request', r => { if (/googletagmanager\.com\/gtag\/js/.test(r.url())) tags.push(r.url()); });
+            await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
+            return p;
+          }
+          const p = await open();
+          const other = await open();
+          await p.waitForTimeout(2500);
+          log.push(`on: tags=${tags.length} hits=${hits.length} cookies="${await p.evaluate(() => document.cookie)}"`);
           await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
           await p.waitForTimeout(500);
-          await p.click('.foot__link');
-          await p.waitForTimeout(500);
-          // Things that would fire enhanced measurement or custom events after turning off.
+          const y = await p.evaluate(() => window.scrollY);
+          tags.length = 0; hits.length = 0;
+          await Promise.all([p.waitForEvent('load'), other.waitForEvent('load'), p.click('.foot__link')]);
+          await p.waitForTimeout(1500);
+          log.push(`after turn off: reloaded, scroll before=${y} after=${await p.evaluate(() => window.scrollY)} focus=${await p.evaluate(() => document.activeElement.className)} store=${await p.evaluate(() => localStorage.getItem('analytics'))} cookies="${await p.evaluate(() => document.cookie)}" line="${await p.textContent('.foot__analytics')}"`);
+          log.push(`other tab: line="${await other.textContent('.foot__analytics')}" gtag defined=${await other.evaluate(() => !!window.google_tag_manager)}`);
           await p.evaluate(() => window.scrollTo(0, 0));
-          await p.waitForTimeout(500);
-          await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
           await p.click('.top nav a');
-          await p.evaluate(() => { const a = document.querySelector('a[href^="https://www.linkedin"], .links a'); a.target = ''; a.addEventListener('click', e => e.preventDefault()); a.click(); });
-          await p.evaluate(() => history.pushState({}, '', '/#x'));
-          await p.waitForTimeout(8000);
-          log.push('hits after turn off: ' + (hits.length - n));
-          hits.slice(n).forEach(h => log.push('  ' + h));
+          await p.waitForTimeout(4000);
+          log.push(`while off in both tabs: tags=${tags.length} hits=${JSON.stringify(hits)}`);
+          await p.screenshot({ path: `${out}/light-1280-off.png` });
+          await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+          await p.click('.foot__link');
+          await p.waitForTimeout(2500);
+          log.push(`turn back on: tags=${tags.length} hits=${JSON.stringify(hits)} store=${await p.evaluate(() => localStorage.getItem('analytics'))} line="${await p.textContent('.foot__analytics')}"`);
+          log.push(`other tab: line="${await other.textContent('.foot__analytics')}"`);
           await b.close();
           fs.writeFileSync(out + '/log.txt', log.join('\n') + '\n');
           JS
