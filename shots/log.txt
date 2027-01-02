@@ -1,15 +1,15 @@
-light 1280: on load google=["https://www.googletagmanager.com/gtag/js"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
-light 390: on load google=["https://www.googletagmanager.com/gtag/js"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
-dark 1280: on load google=["https://www.googletagmanager.com/gtag/js"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
-dark 390: on load google=["https://www.googletagmanager.com/gtag/js"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
+light 1280: on load google=["https://www.googletagmanager.com/gtag/js?id=G-NNDY8KPJRZ"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
+light 390: on load google=["https://www.googletagmanager.com/gtag/js?id=G-NNDY8KPJRZ"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
+dark 1280: on load google=["https://www.googletagmanager.com/gtag/js?id=G-NNDY8KPJRZ"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
+dark 390: on load google=["https://www.googletagmanager.com/gtag/js?id=G-NNDY8KPJRZ"] banner=0 line="This page counts visits with Google Analytics. Turn it off"
 consent on load: [["consent","default",{"ad_storage":"denied","ad_user_data":"denied","ad_personalization":"denied","analytics_storage":"granted"}],["consent","update",{"analytics_storage":"granted"}]]
-config: [["config","G-TEST12345",{"allow_google_signals":false,"allow_ad_personalization_signals":false}]]
+config: [["config","G-NNDY8KPJRZ",{"allow_google_signals":false,"allow_ad_personalization_signals":false}]]
 events: [["event","section_view",{"section_name":"hero"}],["event","section_view",{"section_name":"activity"}],["event","section_view",{"section_name":"path"}]]
 after turn off: store=off cookies="" disabled=true line="Google Analytics is off in this browser. Turn it on" focus=foot__link
 other tab: disabled=true line="Google Analytics is off in this browser. Turn it on"
 events after turn off: 0
 events after turn back on: [["event","section_view",{"section_name":"contact"}]]
 reload while off: google=[] line="Google Analytics is off in this browser. Turn it on" consent=[["consent","default",{"ad_storage":"denied","ad_user_data":"denied","ad_personalization":"denied","analytics_storage":"denied"}]]
-turn back on: google=["https://www.googletagmanager.com/gtag/js"] store=null line="This page counts visits with Google Analytics. Turn it off"
+turn back on: google=["https://www.googletagmanager.com/gtag/js?id=G-NNDY8KPJRZ"] store=null line="This page counts visits with Google Analytics. Turn it off"
 other tab: disabled=false line="This page counts visits with Google Analytics. Turn it off"
 empty id: google=0 line=0 dataLayer=undefined
