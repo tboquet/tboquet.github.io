@@ -1,0 +1,23 @@
+# Thomas Boquet
+
+> Head of Real-Time Bidding at Trellis, part of Gen Digital, in Montréal. I focus my teams on reaching their financial targets with automation and AI.
+
+The full profile is at https://tboquet.github.io/. It covers the same facts as this file in more detail.
+
+## Work
+
+- Real-time bidding, pricing and ad ranking models judged on profit, at Trellis, Mistplay and Unity.
+- Training and serving platforms, agent harnesses, experiment tracking and hyperparameter search, at Trellis, Unity and Element AI.
+- Generative models carried from research to production: the Fashion-Gen dataset and challenge, and the generative AI platform behind EBB's exhibitions with the artist Neïl Beloufa.
+
+## Profiles
+
+- [GitHub](https://github.com/tboquet)
+- [GitLab](https://gitlab.com/tom.boquet)
+- [LinkedIn](https://www.linkedin.com/in/tboquet/)
+
+## Education
+
+- Doctoral studies, Decision Sciences, HEC Montréal and GERAD
+- M.Sc. Business Intelligence, HEC Montréal
+- B.Sc. Mathematics and Economics, Université de Montréal

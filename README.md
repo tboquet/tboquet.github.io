@@ -70,6 +70,24 @@ What it records:
 In Google Analytics, register `section_name` and `link_text` as event-scoped custom dimensions to
 see them in reports.
 
+## Search and AI answers
+
+The page is plain HTML, so search engines and AI agents can read it without running scripts. The
+build fills in the activity numbers and the modified date that the browser script would otherwise
+draw. Google's AI features use the normal Search index: the page must be indexed and eligible for a
+snippet, and no special markup is needed. Steps that only the account owner can take:
+
+- **Google Search Console:** add `https://tboquet.github.io/` with the HTML tag method and paste the
+  `<meta name="google-site-verification">` line where the comment in `index.html` marks. Then submit
+  `sitemap.xml`, request indexing for the home page, and check the generative AI setting and report.
+- **Bing Webmaster Tools:** import the site from Search Console. Bing's index feeds Microsoft Copilot
+  and some other AI search tools.
+- **Links from tboquet's profiles:** the website field on the GitHub and LinkedIn profiles, and this
+  repository's description and website, should point to `https://tboquet.github.io/`.
+- **AI traffic in Analytics:** in GA4, add a custom channel group with an "AI assistants" channel
+  whose session source matches
+  `chatgpt\.com|chat\.openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com`.
+
 ## Working on it
 
 ```bash

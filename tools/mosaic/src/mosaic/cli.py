@@ -28,6 +28,7 @@ from mosaic.calendar import (
     with_fallback,
 )
 from mosaic.models import GitLabTarget, Snapshot, SourceReport
+from mosaic.page import stamp_html, stamp_sitemap
 from mosaic.sources import (
     SourceUnavailable,
     github_counts,
@@ -197,6 +198,29 @@ def svg(
     (out_dir / "mosaic-dark.svg").write_text(render(snap.days, "dark"))
     (out_dir / "mosaic-auto.svg").write_text(render(snap.days, "auto"))
     console.print(f"Wrote mosaic.svg, mosaic-dark.svg and mosaic-auto.svg to {out_dir}.")
+
+
+@app.command()
+def page(
+    snapshot: Annotated[Path, typer.Argument(help="Snapshot to summarize.", exists=True, dir_okay=False)],
+    html: Annotated[
+        Path, typer.Option(help="Built index.html, edited in place.", exists=True, dir_okay=False)
+    ],
+    sitemap: Annotated[
+        Path, typer.Option(help="Built sitemap.xml, edited in place.", exists=True, dir_okay=False)
+    ],
+    modified: Annotated[
+        dt.datetime, typer.Option(formats=["%Y-%m-%d"], help="Date the page content last changed.")
+    ],
+) -> None:
+    """Write the activity numbers and the modified date into the built page, for readers without scripts."""
+    snap = _load(snapshot)
+    if snap is None:
+        raise typer.BadParameter(f"{snapshot} is empty")
+    day = modified.date()
+    html.write_text(stamp_html(html.read_text(), snap.days, day))
+    sitemap.write_text(stamp_sitemap(sitemap.read_text(), day))
+    console.print(f"Stamped {html.name} and {sitemap.name} with the activity numbers and {day}.")
 
 
 @app.command()
