@@ -47,12 +47,12 @@ GitLab's events list already has it.
 
 `assets/analytics.js` adds Google Analytics 4 once a measurement ID is set. The ID is the one value
 to fill in: `<meta name="ga-measurement-id" content="G-...">` in `index.html`. While it is empty,
-the script stops at once: no Google script, no cookie and no notice.
+the script stops at once: no Google script, no cookie and no footer line.
 
-With an ID, visitors see one line at the bottom of the screen asking whether I may count their visit.
-Nothing loads until they choose **Allow**, and **No thanks** is kept in their browser. A footer link
-lets them change the choice later; turning it off removes the `_ga` cookies. The notice says that Google receives the data outside Quebec, as Law 25 asks. Advertising consent,
-Google signals and ad personalization stay off.
+With an ID, analytics starts with the page and nothing asks the visitor first. A line in the footer
+says that the page counts visits with Google Analytics, with a button to turn it off. Turning it off
+removes the `_ga` cookies and is kept in that browser, in every open tab. Advertising storage, Google
+signals and ad personalization stay off.
 
 What it records:
 

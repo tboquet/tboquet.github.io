@@ -43,7 +43,5 @@ ten seconds gets role, scale and results; a search engine gets the same in plain
 - `robots.txt` and `sitemap.xml`. Registering the site in Google Search Console speeds up indexing.
 - Light and dark themes follow the system; a print stylesheet hides the mosaic so the page prints as
   a one-page summary.
-- Analytics stays out of the way: no Google script runs until a visitor allows it, and the question
-  is one line in the footer's monospace, in the page's own colours. Quebec's Law 25 asks that
-  tracking that can identify or profile a person be off until the person turns it on, so the page
-  asks first.
+- Analytics stays out of the way: no banner or question, only one line in the footer's monospace
+  that says Google Analytics counts visits, with a button to turn it off.
