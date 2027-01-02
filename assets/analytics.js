@@ -1,6 +1,7 @@
-// Google Analytics 4, loaded only after the visitor allows it.
+// Google Analytics 4 for this page.
 // The measurement ID lives in one place: <meta name="ga-measurement-id"> in index.html.
-// While it is empty, this script does nothing: no Google script, no cookie, no notice.
+// While it is empty, this script does nothing: no Google script, no cookie, no footer line.
+// With an ID, analytics starts with the page. A footer line says so and lets a visitor turn it off.
 (() => {
   "use strict";
 
@@ -8,25 +9,27 @@
   const ID = meta ? meta.content.trim() : "";
   if (!/^G-[A-Z0-9]+$/.test(ID)) return;
 
-  const KEY = "analytics-consent"; // "granted" or "denied", kept in this browser only
-  let choice = null;
-  try { choice = localStorage.getItem(KEY); } catch { /* storage blocked */ }
-  const remember = (v) => { choice = v; try { localStorage.setItem(KEY, v); } catch { /* private mode */ } };
+  const KEY = "analytics"; // "off" once the visitor turns it off, kept in this browser only
+  let off = false;
+  try { off = localStorage.getItem(KEY) === "off"; } catch { /* storage blocked */ }
+  const remember = (v) => {
+    try { if (v) localStorage.setItem(KEY, "off"); else localStorage.removeItem(KEY); } catch { /* private mode */ }
+  };
 
   window.dataLayer = window.dataLayer || [];
   function gtag() { window.dataLayer.push(arguments); }
-  // Basic consent mode: everything denied until the visitor chooses, and no Google script before.
+  // Advertising storage, ad data and personalization stay off in every case.
   gtag("consent", "default", {
     ad_storage: "denied",
     ad_user_data: "denied",
     ad_personalization: "denied",
-    analytics_storage: "denied",
+    analytics_storage: off ? "denied" : "granted",
   });
 
   let loaded = false;
-  function load() {
+  function start() {
     window["ga-disable-" + ID] = false;
-    gtag("consent", "update", { analytics_storage: "granted" }); // advertising stays denied
+    gtag("consent", "update", { analytics_storage: "granted" });
     if (loaded) return;
     loaded = true;
     gtag("js", new Date());
@@ -95,70 +98,37 @@
     }
   }
 
-  // The notice: one short line in the footer's type, at the bottom of the screen.
-  let bar = null;
-  function ask(focus) {
-    if (bar) { show(focus); return; }
-    bar = document.createElement("div");
-    bar.className = "consent";
-    bar.setAttribute("role", "region");
-    bar.setAttribute("aria-label", "Analytics choice");
-    // The question goes into a polite live region after the bar is in the page, so screen readers
-    // announce it without taking focus away from the page on arrival.
-    bar.innerHTML =
-      '<p aria-live="polite" data-question></p>' +
-      '<p class="consent__actions"><button type="button" data-allow>Allow</button> <button type="button" data-deny>No thanks</button></p>';
-    bar.querySelector("[data-allow]").addEventListener("click", () => { remember("granted"); hide(); load(); setLabel(); });
-    bar.querySelector("[data-deny]").addEventListener("click", () => { remember("denied"); hide(); stop(); setLabel(); });
-    document.body.appendChild(bar);
-    show(focus);
-    setTimeout(() => {
-      bar.querySelector("[data-question]").textContent =
-        "May I count your visit with Google Analytics? It sets cookies and tells Google, outside Quebec, which parts of this page you see and which links you follow. Nothing is sent unless you allow it.";
-      if (!bar.hidden) document.body.style.paddingBottom = bar.offsetHeight + "px"; // the text sets the height
-    }, 100);
+  // One quiet footer line that says the page uses Google Analytics, with a switch to turn it off.
+  let text = null;
+  let toggle = null;
+  function setLine() {
+    if (!text) return;
+    text.textContent = off ? "Google Analytics is off in this browser. " : "This page counts visits with Google Analytics. ";
+    toggle.textContent = off ? "Turn it on" : "Turn it off";
   }
-  // Keep the end of the page clear of the bar while it shows.
-  function show(focus) {
-    bar.hidden = false;
-    document.body.style.paddingBottom = bar.offsetHeight + "px";
-    if (focus) bar.querySelector("[data-allow]").focus();
-  }
-  function hide() {
-    const hadFocus = bar.contains(document.activeElement);
-    bar.hidden = true;
-    document.body.style.paddingBottom = "";
-    if (hadFocus && label) label.focus({ preventScroll: true });
-  }
-
-  // A footer link to change the choice later, as easy as giving it.
-  let label = null;
-  function setLabel() {
-    if (!label) return;
-    label.textContent = choice === "granted" ? "Analytics: on. Change" : "Analytics: off. Change";
+  function apply(nextOff) {
+    off = nextOff;
+    if (off) stop(); else start();
+    setLine();
   }
   const foot = document.querySelector(".foot");
   if (foot) {
     const p = document.createElement("p");
-    label = document.createElement("button");
-    label.type = "button";
-    label.className = "foot__link";
-    label.addEventListener("click", () => ask(true));
-    p.appendChild(label);
+    p.className = "foot__analytics";
+    text = document.createElement("span");
+    toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "foot__link";
+    toggle.addEventListener("click", () => { remember(!off); apply(!off); });
+    p.append(text, toggle);
     foot.appendChild(p);
   }
 
-  setLabel();
-  if (choice === "granted") load();
-  else if (choice !== "denied") ask(false);
+  setLine();
+  if (!off) start();
 
-  // A choice made in another tab applies here too, so turning analytics off stops it everywhere.
+  // Turning it off in one tab stops it in the others too.
   window.addEventListener("storage", (e) => {
-    if (e.key !== KEY) return;
-    choice = e.newValue;
-    if (bar && !bar.hidden) hide();
-    if (choice === "granted") load();
-    else stop();
-    setLabel();
+    if (e.key === KEY) apply(e.newValue === "off");
   });
 })();
