@@ -1,0 +1,75 @@
+name: Preview GA (temporary)
+on:
+  push:
+    branches: [preview-ga]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.event.head_commit.message, '[shots]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          mkdir /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.63.0 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+      - run: |
+          python3 -m http.server 8000 >/dev/null 2>&1 &
+          git show HEAD~1:index.html > /tmp/empty-index.html || true
+          sleep 2
+          cat > /tmp/pw/shot.mjs <<'JS'
+          import { chromium } from 'playwright';
+          import fs from 'fs';
+          const out = process.env.GITHUB_WORKSPACE + '/shots';
+          const log = [];
+          const b = await chromium.launch();
+          async function page(ctxOpts) {
+            const ctx = await b.newContext(ctxOpts);
+            const p = await ctx.newPage();
+            const reqs = [];
+            p.on('request', r => { if (/google/.test(r.url())) reqs.push(r.url().split('?')[0]); });
+            await p.route('**/github-contributions-api.jogruber.de/**', r => r.abort());
+            await p.route('**/*google*/**', r => r.abort());
+            return { ctx, p, reqs };
+          }
+          for (const scheme of ['light', 'dark']) {
+            for (const w of [1280, 390]) {
+              const { ctx, p, reqs } = await page({ viewport: { width: w, height: 800 }, colorScheme: scheme, deviceScaleFactor: 2 });
+              await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
+              await p.screenshot({ path: `${out}/${scheme}-${w}-notice.png` });
+              log.push(`${scheme} ${w}: before choice google requests=${reqs.length} bar=${await p.isVisible('.consent')}`);
+              if (scheme === 'light' && w === 1280) {
+                await p.click('[data-allow]');
+                await p.waitForTimeout(500);
+                const dl = await p.evaluate(() => JSON.stringify(window.dataLayer.map(a => Array.from(a).slice(0, 2))));
+                log.push(`after allow: requests=${JSON.stringify(reqs)} store=${await p.evaluate(() => localStorage.getItem('analytics-consent'))} label=${await p.textContent('.foot__link')}`);
+                await p.evaluate(() => document.querySelector('#path').scrollIntoView());
+                await p.waitForTimeout(600);
+                log.push('dataLayer: ' + await p.evaluate(() => JSON.stringify(window.dataLayer.map(a => Array.from(a).slice(0, 3)))));
+                await p.reload({ waitUntil: 'networkidle' });
+                log.push(`reload: bar=${await p.isVisible('.consent')} label=${await p.textContent('.foot__link')}`);
+                await p.click('.foot__link');
+                await p.click('[data-deny]');
+                log.push(`after deny: store=${await p.evaluate(() => localStorage.getItem('analytics-consent'))} label=${await p.textContent('.foot__link')}`);
+                await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+                await p.waitForTimeout(300);
+                await p.screenshot({ path: `${out}/${scheme}-${w}-footer.png` });
+              }
+              await ctx.close();
+            }
+          }
+          // With the ID empty: no request, no bar, no footer link.
+          const { ctx, p, reqs } = await page({ viewport: { width: 1280, height: 800 } });
+          await p.route('http://localhost:8000/', r => r.fulfill({ contentType: 'text/html', body: fs.readFileSync('/tmp/empty-index.html', 'utf8') }));
+          await p.goto('http://localhost:8000/', { waitUntil: 'networkidle' });
+          log.push(`empty id: requests=${reqs.length} bar=${await p.isVisible('.consent')} link=${await p.locator('.foot__link').count()}`);
+          await ctx.close();
+          await b.close();
+          fs.writeFileSync(out + '/log.txt', log.join('\n') + '\n');
+          JS
+          mkdir -p shots && cd /tmp/pw && node shot.mjs
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add shots && git commit -q -m "[shots] screenshots" && git push -q origin HEAD:preview-ga
