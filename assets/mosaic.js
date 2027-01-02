@@ -274,7 +274,7 @@
   });
 
   const year = $("[data-year]");
-  if (year) year.textContent = String(new Date().getFullYear());
+  if (year) year.textContent = String(new Date().getUTCFullYear()); // UTC, like the year the build writes
 
   // The corner mark and favicon are canvases: redraw them when light and dark switch.
   if (window.matchMedia) {
