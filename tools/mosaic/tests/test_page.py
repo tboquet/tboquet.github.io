@@ -14,7 +14,8 @@ runner = CliRunner()
 HTML = """<script type="application/ld+json">{"@type": "ProfilePage", "dateModified": "2000-01-01"}</script>
 <span data-total>…</span>
 <dd data-stat="github">-</dd><dd data-stat="gitlab">-</dd>
-<dd data-stat="streak">-</dd><dd data-stat="busiest">-</dd>"""
+<dd data-stat="streak">-</dd><dd data-stat="busiest">-</dd>
+<p>© <span data-year>2000</span> Thomas Boquet</p>"""
 SITEMAP = "<url><loc>https://tboquet.github.io/</loc><lastmod>2000-01-01</lastmod></url>"
 
 
@@ -31,25 +32,26 @@ def test_summarize_matches_the_page_script() -> None:
 
 
 def test_stamp_html_fills_numbers_and_date() -> None:
-    out = stamp_html(HTML, _days(), dt.date(2027, 1, 2))
+    out = stamp_html(HTML, _days(), dt.date(2027, 1, 2), 2027)
     assert "<span data-total>1,306</span>" in out
     assert '<dd data-stat="github">904</dd>' in out
     assert '<dd data-stat="gitlab">402</dd>' in out
     assert '<dd data-stat="streak">2 days</dd>' in out
     assert '<dd data-stat="busiest">Dec 4 · 1,300</dd>' in out
     assert '"dateModified": "2027-01-02"' in out
+    assert "<span data-year>2027</span>" in out
 
 
 def test_empty_year_reads_as_zero() -> None:
     days = [Day(date=dt.date(2026, 12, 1), github=0, gitlab=0)]
-    out = stamp_html(HTML, days, dt.date(2027, 1, 2))
+    out = stamp_html(HTML, days, dt.date(2027, 1, 2), 2027)
     assert '<dd data-stat="streak">0 days</dd>' in out
     assert f'<dd data-stat="busiest">{NO_DAY}</dd>' in out
 
 
 def test_missing_marker_fails() -> None:
     with pytest.raises(ValueError, match="data-total"):
-        stamp_html(HTML.replace("data-total", "data-sum"), _days(), dt.date(2027, 1, 2))
+        stamp_html(HTML.replace("data-total", "data-sum"), _days(), dt.date(2027, 1, 2), 2027)
 
 
 def test_stamp_sitemap() -> None:

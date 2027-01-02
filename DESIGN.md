@@ -37,15 +37,16 @@ ten seconds gets role, scale and results; a search engine gets the same in plain
 - Server-rendered HTML: every word is in `index.html`, nothing waits for the script.
 - `<title>`, description, canonical URL, Open Graph and Twitter cards, and a share image
   (`assets/og.png`).
-- JSON-LD `ProfilePage` with a `Person`: job title, employer, location, schools, credential, and
+- JSON-LD `ProfilePage` with a `Person`: job title, employer, location, schools, and
   `sameAs` links to GitHub, GitLab and LinkedIn, so search engines join the profiles into one
   person.
 - `robots.txt` lets every crawler in, AI crawlers included, and points to `sitemap.xml`. The build
   writes the page's last content change into the sitemap and the JSON-LD `dateModified`.
-- The build also writes the activity numbers into the HTML, so crawlers and AI agents that don't
-  run scripts read the same figures as visitors.
+- The build also writes the activity numbers and footer year into the HTML, so crawlers and AI
+  agents that don't run scripts read the figures from the last sync.
 - `llms.txt` is a short plain summary with links, for AI tools that look for one. Google Search
-  ignores it; it neither helps nor hurts there.
+  ignores it; it neither helps nor hurts there. It repeats facts from `index.html` by hand, so
+  update it when those facts change.
 - Light and dark themes follow the system; a print stylesheet hides the mosaic so the page prints as
   a one-page summary.
 - Analytics stays out of the way: no banner or question, only one line in the footer's monospace

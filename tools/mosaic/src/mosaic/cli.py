@@ -213,12 +213,12 @@ def page(
         dt.datetime, typer.Option(formats=["%Y-%m-%d"], help="Date the page content last changed.")
     ],
 ) -> None:
-    """Write the activity numbers and the modified date into the built page, for readers without scripts."""
+    """Write the activity numbers, year and modified date into the built page, for readers without scripts."""
     snap = _load(snapshot)
     if snap is None:
         raise typer.BadParameter(f"{snapshot} is empty")
     day = modified.date()
-    html.write_text(stamp_html(html.read_text(), snap.days, day))
+    html.write_text(stamp_html(html.read_text(), snap.days, day, snap.end.year))
     sitemap.write_text(stamp_sitemap(sitemap.read_text(), day))
     console.print(f"Stamped {html.name} and {sitemap.name} with the activity numbers and {day}.")
 
