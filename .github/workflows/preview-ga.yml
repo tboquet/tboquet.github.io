@@ -27,7 +27,7 @@ jobs:
           async function setup(ctx) {
             const p = await ctx.newPage();
             const reqs = [];
-            p.on('request', r => { if (/google/.test(r.url())) reqs.push(r.url().split('?')[0]); });
+            p.on('request', r => { if (/google/.test(r.url())) reqs.push(r.url()); });
             await p.route('**/github-contributions-api.jogruber.de/**', r => r.abort());
             await p.route('**/*google*/**', r => r.abort());
             return { p, reqs };
@@ -57,11 +57,11 @@ jobs:
             await p.evaluate(() => document.querySelector('#path').scrollIntoView());
             await p.waitForTimeout(1500);
             log.push('events: ' + await p.evaluate(() => JSON.stringify(window.dataLayer.filter(a => a[0] === 'event').map(a => Array.from(a)))));
-            await p.evaluate(() => { document.cookie = '_ga=GA1.1.1; path=/'; document.cookie = '_ga_TEST12345=GS1; path=/'; });
+            await p.evaluate(() => { document.cookie = '_ga=GA1.1.1; path=/'; document.cookie = '_ga_NNDY8KPJRZ=GS1; path=/'; });
             await p.click('.foot__link');
             await p.waitForTimeout(300);
-            log.push(`after turn off: store=${await p.evaluate(() => localStorage.getItem('analytics'))} cookies="${await p.evaluate(() => document.cookie)}" disabled=${await p.evaluate(() => window['ga-disable-G-TEST12345'])} line="${await line(p)}" focus=${await p.evaluate(() => document.activeElement.className)}`);
-            log.push(`other tab: disabled=${await other.p.evaluate(() => window['ga-disable-G-TEST12345'])} line="${await line(other.p)}"`);
+            log.push(`after turn off: store=${await p.evaluate(() => localStorage.getItem('analytics'))} cookies="${await p.evaluate(() => document.cookie)}" disabled=${await p.evaluate(() => window['ga-disable-G-NNDY8KPJRZ'])} line="${await line(p)}" focus=${await p.evaluate(() => document.activeElement.className)}`);
+            log.push(`other tab: disabled=${await other.p.evaluate(() => window['ga-disable-G-NNDY8KPJRZ'])} line="${await line(other.p)}"`);
             const before = await p.evaluate(() => window.dataLayer.filter(a => a[0] === 'event').length);
             await p.evaluate(() => document.querySelector('#work, #art, main > section:last-of-type').scrollIntoView());
             await p.waitForTimeout(1500);
@@ -81,7 +81,7 @@ jobs:
             await p.click('.foot__link');
             await p.waitForTimeout(500);
             log.push(`turn back on: google=${JSON.stringify(reqs)} store=${await p.evaluate(() => localStorage.getItem('analytics'))} line="${await line(p)}"`);
-            log.push(`other tab: disabled=${await other.p.evaluate(() => window['ga-disable-G-TEST12345'])} line="${await line(other.p)}"`);
+            log.push(`other tab: disabled=${await other.p.evaluate(() => window['ga-disable-G-NNDY8KPJRZ'])} line="${await line(other.p)}"`);
             await ctx.close();
           }
           {
