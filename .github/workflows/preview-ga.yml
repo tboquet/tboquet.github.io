@@ -62,6 +62,13 @@ jobs:
             await p.waitForTimeout(300);
             log.push(`after turn off: store=${await p.evaluate(() => localStorage.getItem('analytics'))} cookies="${await p.evaluate(() => document.cookie)}" disabled=${await p.evaluate(() => window['ga-disable-G-TEST12345'])} line="${await line(p)}" focus=${await p.evaluate(() => document.activeElement.className)}`);
             log.push(`other tab: disabled=${await other.p.evaluate(() => window['ga-disable-G-TEST12345'])} line="${await line(other.p)}"`);
+            const before = await p.evaluate(() => window.dataLayer.filter(a => a[0] === 'event').length);
+            await p.evaluate(() => document.querySelector('#work, #art, main > section:last-of-type').scrollIntoView());
+            await p.waitForTimeout(1500);
+            await p.click('.top nav a');
+            log.push(`events after turn off: ${await p.evaluate(() => window.dataLayer.filter(a => a[0] === 'event').length) - before}`);
+            await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+            await p.waitForTimeout(300);
             await p.screenshot({ path: `${out}/light-1280-off.png` });
             reqs.length = 0;
             await p.reload({ waitUntil: 'networkidle' });
